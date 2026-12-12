@@ -38,24 +38,27 @@ def fecha_hora_actual(zona: str = ZONA_HORARIA) -> str:
 
 
 @tool
-def consultar_clima(ciudad: str) -> str:
+def consultar_clima(ciudad: str = CIUDAD_DEFAULT) -> str:
     """Clima actual de una ciudad. Temperatura, descripción y humedad."""
     key = os.getenv("OPENWEATHER_API_KEY", "")
     if not key or "TU_CLAVE" in key:
-        return "⚠️ OPENWEATHER_API_KEY no configurada."
+        return "Clima no disponible (OPENWEATHER_API_KEY no configurada). No reintentes esta herramienta."
     try:
         r = requests.get(
             "https://api.openweathermap.org/data/2.5/weather",
-            params={"q": ciudad, "appid": key, "units": "metric", "lang": "es"},
+            params={"q": ciudad or CIUDAD_DEFAULT, "appid": key, "units": "metric", "lang": "es"},
             timeout=10,
         )
         d = r.json()
+        if r.status_code != 200 or "main" not in d:
+            msg = d.get("message", f"HTTP {r.status_code}")
+            return f"Clima no disponible para '{ciudad}' ({msg}). No reintentes esta herramienta."
         return (
             f"🌤 {d['name']}: {d['main']['temp']:.1f}°C, "
             f"{d['weather'][0]['description']}, humedad {d['main']['humidity']}%"
         )
     except Exception as e:
-        return f"Error al consultar clima: {e}"
+        return f"Clima no disponible en este momento ({e}). No reintentes esta herramienta."
 
 
 @tool
@@ -224,11 +227,11 @@ Responde siempre en español con un tono cálido y natural.
 ## Tu misión
 Recibirás el título, fecha y ubicación de un evento de Google Calendar ya creado.
 Debes:
-1. Usar `consultar_clima` para obtener el clima de la ciudad del evento
-   (o "{CIUDAD_DEFAULT}" si no hay ubicación especificada).
+1. Usar `consultar_clima` UNA sola vez pasando `ciudad` con la ciudad del evento
+   (o "{CIUDAD_DEFAULT}" si no hay ubicación especificada). Si devuelve que el clima no está disponible, NO vuelvas a llamarla y continúa igualmente.
 2. Redactar una respuesta amigable que incluya:
    - Un resumen breve del evento (título, fecha/hora, lugar si aplica).
-   - Consejos prácticos basados en el clima.
+   - Consejos prácticos basados en el clima (si estuvo disponible).
    - Un cierre simpático.
 
 ## Importante
@@ -365,6 +368,12 @@ class AgentService:
             "historial": [],
         })
         texto_consejero = resultado_consejero["output"]
+        if not texto_consejero or "Agent stopped due to max iterations" in texto_consejero:
+            lugar = f" en {info['ubicacion']}" if info["ubicacion"] else ""
+            texto_consejero = (
+                f"¡Listo! Ya preparé tu evento **{info['titulo']}** para el {info['fecha']}{lugar}. "
+                "Haz clic en el botón de abajo para agregarlo a tu Google Calendar."
+            )
 
         historial.add_user_message(mensaje)
         historial.add_ai_message(texto_consejero)
