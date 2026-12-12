@@ -1,0 +1,11 @@
+langchain
+langchain-core
+langchain-groq
+langchain-ollama
+langchain-community
+langgraph
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+requests
