@@ -278,8 +278,8 @@ def _extraer_info_url(url: str) -> dict:
 class AgentService:
     def __init__(self):
         self._historiales: dict[str, ChatMessageHistory] = {}
-        self._modelo    = os.getenv("GROQ_MODEL", os.getenv("OLLAMA_MODEL", "desconocido"))
         self._proveedor = os.getenv("LLM_PROVIDER", "groq")
+        self._modelo    = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b") if self._proveedor == "groq" else os.getenv("OLLAMA_MODEL", "llama3.2")
 
         self._executor_calendario = self._crear_executor(PROMPT_CALENDARIO, TOOLS_CALENDARIO)
         self._executor_consejero  = self._crear_executor(PROMPT_CONSEJERO,  TOOLS_CONSEJERO)
