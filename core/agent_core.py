@@ -185,6 +185,7 @@ Si el mensaje contiene preguntas además del evento, ignóralas completamente.
 - "el lunes", "el viernes" → próxima ocurrencia futura de ese día.
 - Duración por defecto: 1 hora.
 - Recurrencia por defecto: "unica".
+- Si el usuario menciona una ciudad o lugar (ej. "en Medellín", "en Bogotá", "en la oficina"), pásalo SIEMPRE en el parámetro `ubicacion`.
 
 ## Mapeo de recurrencias
 | Lo que dice el usuario         | recurrencia |
@@ -366,6 +367,7 @@ class AgentService:
         return AgentExecutor(
             agent=agente, tools=tools,
             verbose=False, max_iterations=5, handle_parsing_errors=True,
+            return_intermediate_steps=True,
         )
 
     def _obtener_historial(self, session_id: str) -> ChatMessageHistory:
@@ -403,9 +405,18 @@ class AgentService:
         })
         output_calendario = resultado_cal["output"].strip()
 
-        # Extraer la URL cruda sin importar si el LLM puso marcadores o no
-        match = re.search(r'https://calendar\.google\.com\S+', output_calendario)
-        url_evento = match.group(0).strip() if match else None
+        # Priorizar la URL exacta devuelta por la herramienta crear_evento_google
+        url_evento = None
+        for _action, obs in reversed(resultado_cal.get("intermediate_steps", [])):
+            if isinstance(obs, str):
+                m_tag = re.search(r'\[CALENDAR_URL\](https://calendar\.google\.com\S+?)\[/CALENDAR_URL\]', obs)
+                if m_tag:
+                    url_evento = m_tag.group(1).strip()
+                    break
+
+        if not url_evento:
+            match = re.search(r'https://calendar\.google\.com\S+', output_calendario)
+            url_evento = match.group(0).strip().rstrip(".,;)]") if match else None
 
         if not url_evento:
             # No se generó URL: el agente pedió más datos
