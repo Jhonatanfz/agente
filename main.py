@@ -17,24 +17,30 @@ NOMBRE_AGENTE = os.getenv("AGENT_NAME", "Asistente")
 app = FastAPI(
     title=f"API — {NOMBRE_AGENTE}",
     description=f"""
-## Agente Inteligente: {NOMBRE_AGENTE}
+## Copiloto de Agenda, Reuniones y Viajes: {NOMBRE_AGENTE}
 
-API REST para interactuar con el agente de IA construido durante el seminario.
+API REST con arquitectura multi-agente construida con FastAPI, LangChain y Groq.
+
+### Capacidades principales:
+- **Pipeline Multi-Agente** (Calendario + Consejero con clima en tiempo real)
+- **Búsqueda de vuelos** (precios reales vía SerpApi opcional o enlace directo a Google Flights)
+- **Conversión de zonas horarias** para reuniones internacionales
+- **Cálculo exacto de fechas y plazos**
+- **Conversión de divisas en tiempo real** y calculadora segura para presupuestos
 
 ### Endpoints disponibles:
-- **POST /chat** — Conversar con el agente (con memoria por sesión)
+- **POST /chat** — Conversar con el agente (memoria por sesión + trazabilidad)
 - **POST /agent** — Ejecutar tareas específicas con contexto
 - **GET /health** — Verificar estado del servicio
-- **GET /health/detail** — Estado detallado con herramientas
+- **GET /health/detail** — Estado detallado, LLM y herramientas activas
 
 ### Documentación:
 - Swagger UI: `/docs`
 - ReDoc: `/redoc`
     """,
-    version="1.0.0",
+    version="1.1.0",
     contact={
-        "name": "Seminario Agentes IA",
-        "email": "tu@email.com",
+        "name": "Seminario Agentes IA — Proyecto Final",
     },
     license_info={
         "name": "MIT",

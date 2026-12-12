@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Asistente Personal</title>
+    <title>Copiloto de Agenda y Viajes</title>
     <style>
         :root {
             color-scheme: light;
@@ -16,7 +16,7 @@
         html, body {
             height: 100%;
             overflow: hidden;
-            background: radial-gradient(circle at top, rgba(59, 130, 246, 0.15), transparent 32%),
+            background: radial-gradient(circle at top, rgba(59, 130, 246, 0.16), transparent 36%),
                         linear-gradient(180deg, #eef2ff 0%, #f8fafc 100%);
             color: #0f172a;
         }
@@ -27,45 +27,88 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 1rem;
-            gap: 0.75rem;
+            padding: 0.9rem 1rem 1rem;
+            gap: 0.7rem;
         }
 
         /* ── Hero ── */
-        .hero { text-align: center; }
-
-        .hero .badge {
-            display: inline-flex;
+        .hero {
+            width: min(100%, 860px);
+            display: flex;
+            flex-direction: column;
             align-items: center;
-            padding: 0.3rem 0.75rem;
-            border-radius: 999px;
-            background: rgba(37, 99, 235, 0.12);
-            color: #1d4ed8;
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-            margin-bottom: 0.4rem;
+            text-align: center;
+            gap: 0.35rem;
         }
 
-        .hero h1 {
-            font-size: clamp(1.3rem, 2.2vw, 2rem);
+        .hero-topbar {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.28rem 0.7rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid #e2e8f0;
+            color: #334155;
+            font-size: 0.74rem;
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+        }
+
+        .status-pill.online .status-dot { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18); }
+        .status-pill.warn .status-dot   { background: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18); }
+        .status-pill.offline .status-dot { background: #dc2626; }
+
+        .docs-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.28rem 0.7rem;
+            border-radius: 999px;
+            background: rgba(37, 99, 235, 0.1);
+            color: #1d4ed8;
+            font-size: 0.74rem;
             font-weight: 700;
-            line-height: 1.1;
+            text-decoration: none;
+            transition: background 0.2s ease;
+        }
+
+        .docs-link:hover { background: rgba(37, 99, 235, 0.18); }
+
+        .hero h1 {
+            font-size: clamp(1.25rem, 2.2vw, 1.85rem);
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
         }
 
         .hero p {
             color: #475569;
-            font-size: 0.85rem;
-            margin-top: 0.3rem;
+            font-size: 0.84rem;
         }
 
         /* ── Card ── */
         .chat-card {
-            width: min(100%, 820px);
+            width: min(100%, 860px);
             background: #fff;
-            border-radius: 1.5rem;
-            box-shadow: 0 24px 50px rgba(15, 23, 42, 0.11);
+            border-radius: 1.4rem;
+            box-shadow: 0 24px 50px rgba(15, 23, 42, 0.1);
+            border: 1px solid rgba(15, 23, 42, 0.05);
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -78,8 +121,8 @@
             flex-direction: column;
             flex: 1 1 auto;
             min-height: 0;
-            padding: 1.25rem 1.4rem 1.1rem;
-            gap: 0.85rem;
+            padding: 1.15rem 1.35rem 1rem;
+            gap: 0.8rem;
         }
 
         /* ── Messages ── */
@@ -90,24 +133,73 @@
             display: flex;
             flex-direction: column;
             gap: 0.85rem;
-            padding-right: 0.4rem;
+            padding-right: 0.35rem;
+        }
+
+        .welcome-box {
+            margin: auto 0;
+            padding: 1.25rem;
+            border-radius: 1.1rem;
+            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+            border: 1px solid #dbeafe;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+
+        .welcome-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: #1e3a8a;
+        }
+
+        .welcome-desc {
+            font-size: 0.85rem;
+            color: #475569;
+            line-height: 1.5;
+        }
+
+        .quick-prompts {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.55rem;
+        }
+
+        .quick-btn {
+            text-align: left;
+            padding: 0.65rem 0.8rem;
+            border-radius: 0.8rem;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #1e293b;
+            font-size: 0.81rem;
+            font-weight: 600;
+            line-height: 1.35;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+        }
+
+        .quick-btn:hover {
+            border-color: #2563eb;
+            background: #eff6ff;
+            transform: translateY(-1px);
         }
 
         .message-bubble {
-            max-width: 85%;
+            max-width: 86%;
             padding: 0.85rem 1rem;
-            border-radius: 1.2rem;
-            line-height: 1.65;
-            white-space: pre-wrap;
+            border-radius: 1.15rem;
+            line-height: 1.62;
             word-break: break-word;
-            font-size: 0.92rem;
+            font-size: 0.91rem;
         }
 
         .message-user {
             margin-left: auto;
             background: linear-gradient(135deg, #2563eb, #1d4ed8);
             color: white;
-            border-bottom-right-radius: 0.5rem;
+            border-bottom-right-radius: 0.45rem;
+            white-space: pre-wrap;
         }
 
         .message-assistant {
@@ -115,7 +207,23 @@
             background: #f8fafc;
             color: #0f172a;
             border: 1px solid rgba(15, 23, 42, 0.08);
-            border-bottom-left-radius: 0.5rem;
+            border-bottom-left-radius: 0.45rem;
+        }
+
+        .message-assistant .msg-content {
+            white-space: pre-wrap;
+        }
+
+        .message-assistant strong { font-weight: 700; color: #0f172a; }
+        .message-assistant em { font-style: italic; }
+
+        .message-assistant code {
+            font-family: Consolas, Monaco, monospace;
+            font-size: 0.83rem;
+            background: #e2e8f0;
+            color: #1e3a8a;
+            padding: 0.1rem 0.35rem;
+            border-radius: 0.35rem;
         }
 
         .message-assistant a {
@@ -125,6 +233,78 @@
         }
 
         .message-assistant a:hover { text-decoration: underline; }
+
+        /* ── Trace chips ── */
+        .trace-bar {
+            margin-top: 0.65rem;
+            padding-top: 0.5rem;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.72rem;
+        }
+
+        .trace-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.18rem 0.5rem;
+            border-radius: 999px;
+            font-weight: 600;
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        .trace-chip.multi {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .trace-chip.tool {
+            background: #ecfdf5;
+            color: #065f46;
+            font-family: Consolas, Monaco, monospace;
+            font-size: 0.7rem;
+        }
+
+        .trace-chip.time {
+            background: #f1f5f9;
+            color: #64748b;
+        }
+
+        /* ── Typing indicator ── */
+        .typing-bubble {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.55rem;
+            color: #475569;
+            font-size: 0.84rem;
+            font-weight: 500;
+        }
+
+        .typing-dots {
+            display: inline-flex;
+            gap: 0.25rem;
+        }
+
+        .typing-dots span {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #2563eb;
+            opacity: 0.35;
+            animation: pulseDot 1.2s infinite ease-in-out;
+        }
+
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes pulseDot {
+            0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); }
+            40% { opacity: 1; transform: scale(1.15); }
+        }
 
         /* ── Calendar card ── */
         .cal-card {
@@ -190,39 +370,40 @@
         .cal-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
 
         /* ── Input area ── */
-        .footer { display: flex; flex-direction: column; gap: 0.5rem; }
+        .footer { display: flex; flex-direction: column; gap: 0.45rem; }
 
-        .input-group { display: flex; gap: 0.65rem; }
+        .input-group { display: flex; gap: 0.6rem; }
 
         .form-control, .btn { font: inherit; }
 
         .form-control {
             flex: 1;
-            padding: 0.8rem 1rem;
+            padding: 0.78rem 1rem;
             border-radius: 0.9rem;
             border: 1px solid #cbd5e1;
             outline: none;
             background: #f8fafc;
             color: #0f172a;
-            font-size: 0.92rem;
+            font-size: 0.91rem;
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
         }
 
         .form-control:focus {
             border-color: #2563eb;
             box-shadow: 0 0 0 0.18rem rgba(37, 99, 235, 0.15);
+            background: #fff;
         }
 
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 0.8rem 1.2rem;
+            padding: 0.78rem 1.2rem;
             border: none;
             border-radius: 0.9rem;
             cursor: pointer;
             font-weight: 700;
-            font-size: 0.92rem;
+            font-size: 0.91rem;
             background: #2563eb;
             color: white;
             box-shadow: 0 10px 22px rgba(37, 99, 235, 0.18);
@@ -243,7 +424,7 @@
 
         .hint {
             color: #94a3b8;
-            font-size: 0.78rem;
+            font-size: 0.77rem;
         }
 
         .btn-reset {
@@ -251,7 +432,7 @@
             border: 1px solid #cbd5e1;
             color: #475569;
             border-radius: 0.6rem;
-            padding: 0.25rem 0.6rem;
+            padding: 0.25rem 0.65rem;
             font-size: 0.75rem;
             font-weight: 600;
             cursor: pointer;
@@ -264,9 +445,10 @@
             border-color: #94a3b8;
         }
 
-        @media (max-width: 600px) {
+        @media (max-width: 640px) {
             .message-bubble { max-width: 100%; }
-            .chat-body { padding: 1rem; }
+            .chat-body { padding: 0.95rem; }
+            .quick-prompts { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -274,9 +456,17 @@
 <body>
     <div class="layout">
         <div class="hero">
-            <span class="badge">Asistente Personal</span>
-            <h1>Habla con tu agente inteligente</h1>
-            <p>Genera eventos de Google Calendar, consulta el clima y recibe respuestas inteligentes.</p>
+            <div class="hero-topbar">
+                <span id="statusPill" class="status-pill">
+                    <span class="status-dot"></span>
+                    <span id="statusText">Verificando servicio...</span>
+                </span>
+                <a class="docs-link" href="/docs" target="_blank" rel="noopener noreferrer">
+                    API Docs (Swagger) ↗
+                </a>
+            </div>
+            <h1>Copiloto de Agenda, Reuniones y Viajes</h1>
+            <p>Agente multi-herramienta para Google Calendar, vuelos, clima, zonas horarias, plazos y divisas.</p>
         </div>
 
         <div class="chat-card">
@@ -286,11 +476,11 @@
                 <div class="footer">
                     <div class="input-group">
                         <input id="messageInput" type="text" class="form-control"
-                            placeholder="Ej. El viernes a las 2 voy a un partido" autocomplete="off" />
+                            placeholder="Ej. Agenda una reunión el viernes a las 3 pm en Medellín" autocomplete="off" />
                         <button id="sendButton" class="btn">Enviar</button>
                     </div>
                     <div class="footer-meta">
-                        <p class="hint">Usa frases naturales como "agendar reunión mañana a las 11".</p>
+                        <p class="hint">Prueba agendar eventos, buscar vuelos, convertir zonas horarias, calcular plazos o cambiar divisas.</p>
                         <button id="resetButton" type="button" class="btn-reset">Nueva conversación</button>
                     </div>
                 </div>
@@ -304,9 +494,31 @@
         const messageInput = document.getElementById('messageInput');
         const sendButton   = document.getElementById('sendButton');
         const resetButton  = document.getElementById('resetButton');
+        const statusPill   = document.getElementById('statusPill');
+        const statusText   = document.getElementById('statusText');
+
         const SESSION_KEY  = 'agente_session_id';
         const HISTORY_KEY  = 'agente_chat_history';
         const MAX_HISTORY  = 20;
+
+        const DEMO_PROMPTS = [
+            {
+                label: '📅 Agendar evento + clima',
+                text: 'Agenda una reunión de trabajo el viernes a las 3 pm en Medellín'
+            },
+            {
+                label: '✈️ Buscar vuelos y precios',
+                text: 'Busca vuelos de Medellín a Cancún el 20 de diciembre de 2026 en COP'
+            },
+            {
+                label: '🌍 Convertir zona horaria',
+                text: '¿Qué hora son las 3 pm de Colombia en Madrid?'
+            },
+            {
+                label: '💱 Presupuesto en otra moneda',
+                text: 'Si un viaje cuesta 250 dólares, ¿cuánto es en pesos colombianos?'
+            }
+        ];
 
         function generateSessionId() {
             if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -365,13 +577,26 @@
             }
         }
 
-        function linkify(text) {
-            const escaped = escapeHtml(text);
+        function renderMarkdownSafe(text) {
+            let html = escapeHtml(text);
+
+            // Código inline `...`
+            html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+            // Negritas **...**
+            html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+
+            // Cursivas *...*
+            html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+
+            // Enlaces http/https
             const urlRegex = /https?:\/\/(?:www\.)?[\w\-@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[\w\-@:%_\+.~#?&//=]*)/g;
-            return escaped.replace(urlRegex, url => {
+            html = html.replace(urlRegex, url => {
                 const label = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
                 return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
             });
+
+            return html;
         }
 
         function calendarCardHtml(url) {
@@ -413,22 +638,121 @@
                 </div>`;
         }
 
-        function addMessage(text, role, calendarUrl = null) {
+        function traceBarHtml(meta) {
+            if (!meta) return '';
+            const chips = [];
+            const isMulti = meta.flujo === 'multi_agente';
+            if (Array.isArray(meta.agentes_usados) && meta.agentes_usados.length > 0) {
+                const label = isMulti
+                    ? `🤖 Multi-Agente: ${meta.agentes_usados.join(' → ')}`
+                    : `🤖 ${meta.agentes_usados.join(', ')}`;
+                chips.push(`<span class="trace-chip ${isMulti ? 'multi' : ''}">${escapeHtml(label)}</span>`);
+            }
+            if (Array.isArray(meta.herramientas_usadas) && meta.herramientas_usadas.length > 0) {
+                for (const tool of meta.herramientas_usadas) {
+                    chips.push(`<span class="trace-chip tool">🛠️ ${escapeHtml(tool)}</span>`);
+                }
+            }
+            if (typeof meta.tiempo_ms === 'number') {
+                const secs = (meta.tiempo_ms / 1000).toFixed(1);
+                chips.push(`<span class="trace-chip time">⏱️ ${secs}s</span>`);
+            }
+            if (chips.length === 0) return '';
+            return `<div class="trace-bar">${chips.join('')}</div>`;
+        }
+
+        function renderWelcome() {
+            const box = document.createElement('div');
+            box.id = 'welcomeBox';
+            box.className = 'welcome-box';
+            box.innerHTML = `
+                <div class="welcome-title">👋 ¡Hola! Soy tu Copiloto de Agenda, Reuniones y Viajes</div>
+                <div class="welcome-desc">
+                    Puedo agendar eventos en Google Calendar con consejos de clima mediante un flujo <strong>multi-agente</strong>,
+                    buscar vuelos, convertir zonas horarias, calcular plazos exactos, convertir divisas y dividir presupuestos.
+                    Elige un ejemplo rápido o escribe tu propia consulta:
+                </div>
+                <div class="quick-prompts"></div>
+            `;
+            const grid = box.querySelector('.quick-prompts');
+            for (const item of DEMO_PROMPTS) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'quick-btn';
+                btn.textContent = `${item.label}\n“${item.text}”`;
+                btn.style.whiteSpace = 'pre-line';
+                btn.addEventListener('click', () => {
+                    messageInput.value = item.text;
+                    sendMessage();
+                });
+                grid.appendChild(btn);
+            }
+            messagesEl.appendChild(box);
+        }
+
+        function removeWelcome() {
+            const welcome = document.getElementById('welcomeBox');
+            if (welcome) welcome.remove();
+        }
+
+        function addMessage(text, role, calendarUrl = null, meta = null) {
+            removeWelcome();
             const el = document.createElement('div');
             el.className = `message-bubble ${role === 'user' ? 'message-user' : 'message-assistant'}`;
             if (role === 'assistant') {
-                el.innerHTML = linkify(text);
+                el.innerHTML = `<div class="msg-content">${renderMarkdownSafe(text)}</div>`;
                 if (calendarUrl) el.innerHTML += calendarCardHtml(calendarUrl);
+                if (meta) el.innerHTML += traceBarHtml(meta);
             } else {
-                el.innerHTML = escapeHtml(text);
+                el.textContent = text;
             }
             messagesEl.appendChild(el);
             messagesEl.scrollTop = messagesEl.scrollHeight;
+            return el;
+        }
+
+        function addTypingIndicator() {
+            removeWelcome();
+            const el = document.createElement('div');
+            el.className = 'message-bubble message-assistant';
+            el.innerHTML = `
+                <div class="typing-bubble">
+                    <span>Pensando y consultando herramientas</span>
+                    <span class="typing-dots"><span></span><span></span><span></span></span>
+                </div>
+            `;
+            messagesEl.appendChild(el);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            return el;
         }
 
         function restoreMessages() {
+            if (conversationHistory.length === 0) {
+                renderWelcome();
+                return;
+            }
             for (const item of conversationHistory) {
-                addMessage(item.content, item.role, item.calendar_url || null);
+                addMessage(item.content, item.role, item.calendar_url || null, item.meta || null);
+            }
+        }
+
+        async function checkHealth() {
+            try {
+                const res = await fetch(`${baseUrl}/health/detail`);
+                if (!res.ok) throw new Error('offline');
+                const data = await res.json();
+                const totalTools = Array.isArray(data.herramientas) ? data.herramientas.length : 0;
+                const provider = (data.proveedor || 'LLM').toUpperCase();
+                if (data.llm_configurado === false) {
+                    statusPill.className = 'status-pill warn';
+                    statusText.textContent = `Falta GROQ_API_KEY · ${totalTools} herramientas`;
+                } else {
+                    statusPill.className = 'status-pill online';
+                    statusText.textContent = `En línea · ${provider} · ${totalTools} herramientas`;
+                }
+            } catch (_) {
+                statusPill.className = 'status-pill offline';
+                statusText.textContent = 'Sin conexión con el servidor';
             }
         }
 
@@ -436,6 +760,7 @@
             const previousSession = sessionId;
             conversationHistory = [];
             messagesEl.innerHTML = '';
+            renderWelcome();
             sessionId = generateSessionId();
             try {
                 localStorage.setItem(SESSION_KEY, sessionId);
@@ -451,7 +776,7 @@
 
         async function sendMessage() {
             const message = messageInput.value.trim();
-            if (!message) return;
+            if (!message || sendButton.disabled) return;
             const historyPayload = conversationHistory
                 .slice(-MAX_HISTORY)
                 .map(({ role, content }) => ({ role, content }));
@@ -459,6 +784,8 @@
             addMessage(message, 'user');
             messageInput.value  = '';
             sendButton.disabled = true;
+            const typingEl = addTypingIndicator();
+
             try {
                 const response = await fetch(`${baseUrl}/chat`, {
                     method: 'POST',
@@ -481,19 +808,30 @@
                     throw new Error(errorMsg);
                 }
                 const data = await response.json();
+                typingEl.remove();
+
                 const calendarUrl = data.calendar_url || null;
-                addMessage(data.respuesta, 'assistant', calendarUrl);
+                const meta = {
+                    flujo: data.flujo,
+                    agentes_usados: data.agentes_usados || [],
+                    herramientas_usadas: data.herramientas_usadas || [],
+                    tiempo_ms: data.tiempo_ms
+                };
+                addMessage(data.respuesta, 'assistant', calendarUrl, meta);
+
                 conversationHistory.push({ role: 'user', content: message });
                 conversationHistory.push({
                     role: 'assistant',
                     content: data.respuesta,
-                    calendar_url: calendarUrl
+                    calendar_url: calendarUrl,
+                    meta
                 });
                 if (conversationHistory.length > MAX_HISTORY) {
                     conversationHistory = conversationHistory.slice(-MAX_HISTORY);
                 }
                 saveHistory();
             } catch (err) {
+                typingEl.remove();
                 addMessage(`Error: ${err.message}`, 'assistant');
             } finally {
                 sendButton.disabled = false;
@@ -502,6 +840,7 @@
         }
 
         restoreMessages();
+        checkHealth();
         sendButton.addEventListener('click', sendMessage);
         resetButton.addEventListener('click', resetConversation);
         messageInput.addEventListener('keypress', e => {

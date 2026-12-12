@@ -47,6 +47,10 @@ class AgentRequest(BaseModel):
 class ChatResponse(BaseModel):
     respuesta: str = Field(..., description="Respuesta del agente")
     calendar_url: Optional[str] = Field(default=None, description="URL de Google Calendar si se creó un evento")
+    flujo: str = Field(default="chat_general", description="Flujo ejecutado: multi_agente o chat_general")
+    agentes_usados: list[str] = Field(default_factory=list, description="Agentes que participaron en la respuesta")
+    herramientas_usadas: list[str] = Field(default_factory=list, description="Herramientas invocadas durante la respuesta")
+    tiempo_ms: Optional[int] = Field(default=None, description="Tiempo de respuesta en milisegundos")
     session_id: str = Field(..., description="ID de sesión usado")
     timestamp: datetime = Field(default_factory=datetime.now)
     modelo: str = Field(..., description="Modelo LLM usado")
@@ -54,10 +58,14 @@ class ChatResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "respuesta": "Tu reunión está lista. En Bogotá hay 16°C nublado, lleva chaqueta.",
+                "respuesta": "Tu reunión está lista. En Medellín hay 22°C parcialmente nublado.",
                 "calendar_url": "https://calendar.google.com/calendar/render?action=TEMPLATE&...",
+                "flujo": "multi_agente",
+                "agentes_usados": ["Agente Calendario", "Agente Consejero"],
+                "herramientas_usadas": ["fecha_hora_actual", "crear_evento_google", "consultar_clima"],
+                "tiempo_ms": 1850,
                 "session_id": "usuario_001",
-                "timestamp": "2025-01-15T10:30:00",
+                "timestamp": "2026-12-11T10:30:00",
                 "modelo": "openai/gpt-oss-120b",
             }
         }
@@ -67,6 +75,10 @@ class ChatResponse(BaseModel):
 class AgentResponse(BaseModel):
     resultado: str = Field(..., description="Resultado de la tarea")
     calendar_url: Optional[str] = Field(default=None, description="URL de Google Calendar si se creó un evento")
+    flujo: str = Field(default="chat_general", description="Flujo ejecutado: multi_agente o chat_general")
+    agentes_usados: list[str] = Field(default_factory=list, description="Agentes que participaron")
+    herramientas_usadas: list[str] = Field(default_factory=list, description="Herramientas invocadas")
+    tiempo_ms: Optional[int] = Field(default=None, description="Tiempo de respuesta en milisegundos")
     tarea: str = Field(..., description="Tarea ejecutada")
     session_id: str = Field(..., description="ID de sesión")
     timestamp: datetime = Field(default_factory=datetime.now)

@@ -23,6 +23,10 @@ async def ejecutar_agente(request: AgentRequest):
         return AgentResponse(
             resultado=resultado["respuesta"],
             calendar_url=resultado.get("calendar_url"),
+            flujo=resultado.get("flujo", "chat_general"),
+            agentes_usados=resultado.get("agentes_usados", []),
+            herramientas_usadas=resultado.get("herramientas_usadas", []),
+            tiempo_ms=resultado.get("tiempo_ms"),
             tarea=request.tarea,
             session_id=request.session_id,
         )
