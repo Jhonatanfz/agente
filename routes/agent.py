@@ -11,7 +11,7 @@ router = APIRouter()
     response_model=AgentResponse,
     summary="Ejecutar tarea con el agente",
     description="Ejecuta una tarea específica. Permite pasar contexto adicional.",
-    responses={500: {"model": ErrorResponse}},
+    responses={500: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 async def ejecutar_agente(request: AgentRequest):
     try:
@@ -21,9 +21,12 @@ async def ejecutar_agente(request: AgentRequest):
             session_id=request.session_id,
         )
         return AgentResponse(
-            resultado=resultado,
+            resultado=resultado["respuesta"],
+            calendar_url=resultado.get("calendar_url"),
             tarea=request.tarea,
             session_id=request.session_id,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

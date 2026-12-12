@@ -10,21 +10,29 @@ router = APIRouter()
     response_model=ChatResponse,
     summary="Conversar con el agente",
     description="Envía un mensaje al agente y recibe su respuesta. Mantiene memoria por session_id.",
-    responses={500: {"model": ErrorResponse}},
+    responses={500: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 async def chat(request: ChatRequest):
     try:
+        historial_externo = (
+            [m.model_dump() for m in request.historial]
+            if request.historial
+            else None
+        )
         resultado = agente_service.chat(
             mensaje=request.mensaje,
             session_id=request.session_id,
+            historial_externo=historial_externo,
         )
-        # agente_service.chat ahora devuelve un dict {"respuesta": str, "calendar_url": str|None}
+        # agente_service.chat devuelve un dict {"respuesta": str, "calendar_url": str|None}
         return ChatResponse(
             respuesta=resultado["respuesta"],
             calendar_url=resultado.get("calendar_url"),
             session_id=request.session_id,
             modelo=agente_service.modelo,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -233,9 +233,35 @@
         .btn:hover { transform: translateY(-1px); background: #1d4ed8; }
         .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
+        .footer-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
         .hint {
             color: #94a3b8;
             font-size: 0.78rem;
+        }
+
+        .btn-reset {
+            background: transparent;
+            border: 1px solid #cbd5e1;
+            color: #475569;
+            border-radius: 0.6rem;
+            padding: 0.25rem 0.6rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-reset:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+            border-color: #94a3b8;
         }
 
         @media (max-width: 600px) {
@@ -263,7 +289,10 @@
                             placeholder="Ej. El viernes a las 2 voy a un partido" autocomplete="off" />
                         <button id="sendButton" class="btn">Enviar</button>
                     </div>
-                    <p class="hint">Usa frases naturales como "agendar reunión mañana a las 11".</p>
+                    <div class="footer-meta">
+                        <p class="hint">Usa frases naturales como "agendar reunión mañana a las 11".</p>
+                        <button id="resetButton" type="button" class="btn-reset">Nueva conversación</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -274,15 +303,66 @@
         const messagesEl   = document.getElementById('messages');
         const messageInput = document.getElementById('messageInput');
         const sendButton   = document.getElementById('sendButton');
-        const SESSION_ID   = 'default';
+        const resetButton  = document.getElementById('resetButton');
+        const SESSION_KEY  = 'agente_session_id';
+        const HISTORY_KEY  = 'agente_chat_history';
+        const MAX_HISTORY  = 20;
+
+        function generateSessionId() {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return window.crypto.randomUUID();
+            }
+            return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        }
+
+        function getOrCreateSessionId() {
+            try {
+                let id = localStorage.getItem(SESSION_KEY);
+                if (!id) {
+                    id = generateSessionId();
+                    localStorage.setItem(SESSION_KEY, id);
+                }
+                return id;
+            } catch (_) {
+                return generateSessionId();
+            }
+        }
+
+        function loadHistory() {
+            try {
+                const raw = sessionStorage.getItem(HISTORY_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed.slice(-MAX_HISTORY) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveHistory() {
+            try {
+                sessionStorage.setItem(HISTORY_KEY, JSON.stringify(conversationHistory.slice(-MAX_HISTORY)));
+            } catch (_) {}
+        }
+
+        let sessionId = getOrCreateSessionId();
+        let conversationHistory = loadHistory();
 
         function escapeHtml(text) {
-            return text
+            return String(text)
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#039;');
+        }
+
+        function isSafeCalendarUrl(url) {
+            try {
+                const parsed = new URL(url);
+                return parsed.protocol === 'https:' && parsed.hostname === 'calendar.google.com';
+            } catch (_) {
+                return false;
+            }
         }
 
         function linkify(text) {
@@ -295,6 +375,7 @@
         }
 
         function calendarCardHtml(url) {
+            if (!isSafeCalendarUrl(url)) return '';
             let titulo = '', fechaStr = '', ubicacion = '';
             try {
                 const p = new URLSearchParams(new URL(url).search);
@@ -317,6 +398,7 @@
                 }
             } catch (_) {}
 
+            const safeHref = escapeHtml(url);
             return `
                 <div class="cal-card">
                     <div class="cal-card-header"><span>📅 Evento de Google Calendar</span></div>
@@ -326,7 +408,7 @@
                         ${ubicacion ? `<div class="cal-meta">📍 ${escapeHtml(ubicacion)}</div>` : ''}
                     </div>
                     <div class="cal-card-footer">
-                        <a class="cal-btn" href="${url}" target="_blank" rel="noopener noreferrer">＋ Agregar al calendario</a>
+                        <a class="cal-btn" href="${safeHref}" target="_blank" rel="noopener noreferrer">＋ Agregar al calendario</a>
                     </div>
                 </div>`;
         }
@@ -344,9 +426,36 @@
             messagesEl.scrollTop = messagesEl.scrollHeight;
         }
 
+        function restoreMessages() {
+            for (const item of conversationHistory) {
+                addMessage(item.content, item.role, item.calendar_url || null);
+            }
+        }
+
+        async function resetConversation() {
+            const previousSession = sessionId;
+            conversationHistory = [];
+            messagesEl.innerHTML = '';
+            sessionId = generateSessionId();
+            try {
+                localStorage.setItem(SESSION_KEY, sessionId);
+                sessionStorage.removeItem(HISTORY_KEY);
+            } catch (_) {}
+            try {
+                await fetch(`${baseUrl}/chat/${encodeURIComponent(previousSession)}`, {
+                    method: 'DELETE'
+                });
+            } catch (_) {}
+            messageInput.focus();
+        }
+
         async function sendMessage() {
             const message = messageInput.value.trim();
             if (!message) return;
+            const historyPayload = conversationHistory
+                .slice(-MAX_HISTORY)
+                .map(({ role, content }) => ({ role, content }));
+
             addMessage(message, 'user');
             messageInput.value  = '';
             sendButton.disabled = true;
@@ -354,22 +463,47 @@
                 const response = await fetch(`${baseUrl}/chat`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mensaje: message, session_id: SESSION_ID })
+                    body: JSON.stringify({
+                        mensaje: message,
+                        session_id: sessionId,
+                        historial: historyPayload
+                    })
                 });
                 if (!response.ok) {
-                    const error = await response.text();
-                    throw new Error(error || 'Error en la comunicación con el agente');
+                    let errorMsg = 'Error en la comunicación con el agente';
+                    try {
+                        const errData = await response.json();
+                        errorMsg = errData.detail || errData.error || errorMsg;
+                    } catch (_) {
+                        const text = await response.text();
+                        if (text) errorMsg = text;
+                    }
+                    throw new Error(errorMsg);
                 }
                 const data = await response.json();
-                addMessage(data.respuesta, 'assistant', data.calendar_url || null);
+                const calendarUrl = data.calendar_url || null;
+                addMessage(data.respuesta, 'assistant', calendarUrl);
+                conversationHistory.push({ role: 'user', content: message });
+                conversationHistory.push({
+                    role: 'assistant',
+                    content: data.respuesta,
+                    calendar_url: calendarUrl
+                });
+                if (conversationHistory.length > MAX_HISTORY) {
+                    conversationHistory = conversationHistory.slice(-MAX_HISTORY);
+                }
+                saveHistory();
             } catch (err) {
                 addMessage(`Error: ${err.message}`, 'assistant');
             } finally {
                 sendButton.disabled = false;
+                messageInput.focus();
             }
         }
 
+        restoreMessages();
         sendButton.addEventListener('click', sendMessage);
+        resetButton.addEventListener('click', resetConversation);
         messageInput.addEventListener('keypress', e => {
             if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
         });

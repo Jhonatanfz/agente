@@ -31,5 +31,6 @@ async def health_detail():
         "agente": agente_service.nombre,
         "proveedor": agente_service.proveedor,
         "modelo": agente_service.modelo,
+        "llm_configurado": agente_service.llm_configurado,
         "herramientas": agente_service.herramientas,
     }

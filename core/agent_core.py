@@ -1,4 +1,6 @@
+import ast
 import math
+import operator
 import os
 import re
 import sys
@@ -10,6 +12,7 @@ import requests
 from dotenv import load_dotenv
 from langchain_classic.agents import create_tool_calling_agent, AgentExecutor
 from langchain_community.chat_message_histories import ChatMessageHistory
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
 
@@ -155,13 +158,74 @@ def consultar_noticias(query: str, idioma: str = "es", pais: str = "co") -> str:
         return f"Error al consultar noticias: {e}"
 
 
+_AST_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+
+_AST_UNARY_OPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+_MATH_CONSTANTS = {
+    k: getattr(math, k)
+    for k in dir(math)
+    if not k.startswith("_") and isinstance(getattr(math, k), (int, float))
+}
+
+_MATH_FUNCS = {
+    k: getattr(math, k)
+    for k in dir(math)
+    if not k.startswith("_") and callable(getattr(math, k))
+}
+_MATH_FUNCS.update({"abs": abs, "round": round, "min": min, "max": max})
+
+
+def _evaluar_nodo_ast(nodo: ast.AST):
+    if isinstance(nodo, ast.Expression):
+        return _evaluar_nodo_ast(nodo.body)
+    if isinstance(nodo, ast.Constant) and isinstance(nodo.value, (int, float)) and not isinstance(nodo.value, bool):
+        return nodo.value
+    if isinstance(nodo, ast.Name):
+        if nodo.id in _MATH_CONSTANTS:
+            return _MATH_CONSTANTS[nodo.id]
+        raise ValueError(f"Constante no permitida: '{nodo.id}'")
+    if isinstance(nodo, ast.UnaryOp):
+        op = _AST_UNARY_OPS.get(type(nodo.op))
+        if op is None:
+            raise ValueError("Operador unario no permitido.")
+        return op(_evaluar_nodo_ast(nodo.operand))
+    if isinstance(nodo, ast.BinOp):
+        op = _AST_BIN_OPS.get(type(nodo.op))
+        if op is None:
+            raise ValueError("Operador binario no permitido.")
+        izq = _evaluar_nodo_ast(nodo.left)
+        der = _evaluar_nodo_ast(nodo.right)
+        if isinstance(nodo.op, ast.Pow) and abs(der) > 1000:
+            raise ValueError("Exponente demasiado grande.")
+        return op(izq, der)
+    if isinstance(nodo, ast.Call):
+        if not isinstance(nodo.func, ast.Name) or nodo.func.id not in _MATH_FUNCS:
+            raise ValueError("Función no permitida.")
+        if nodo.keywords:
+            raise ValueError("No se permiten argumentos nombrados.")
+        args = [_evaluar_nodo_ast(arg) for arg in nodo.args]
+        return _MATH_FUNCS[nodo.func.id](*args)
+    raise ValueError("Expresión matemática no permitida.")
+
+
 @tool
 def calculadora(expresion: str) -> str:
     """Evalúa expresiones matemáticas de forma segura."""
     try:
-        ctx = {k: getattr(math, k) for k in dir(math) if not k.startswith("_")}
-        ctx.update({"abs": abs, "round": round})
-        resultado = eval(expresion, {"__builtins__": {}}, ctx)  # noqa: S307
+        arbol = ast.parse(expresion.strip(), mode="eval")
+        resultado = _evaluar_nodo_ast(arbol)
         return f"{expresion} = {resultado}"
     except Exception as e:
         return f"Error en cálculo: {e}"
@@ -309,6 +373,14 @@ No uses bullet points excesivos; escribe de forma natural.
 
 TOOLS_CONSEJERO = [consultar_clima]
 
+TOOLS_GENERAL = [fecha_hora_actual, consultar_clima, consultar_noticias, calculadora]
+
+PROMPT_GENERAL = f"""Eres {NOMBRE_AGENTE}, un {ROL_AGENTE}.
+Responde siempre en español. Sé directo, amigable y útil.
+Si el usuario pregunta por el clima de una ciudad, llama siempre a `consultar_clima` pasando exactamente el nombre de esa ciudad en el parámetro `ciudad`."""
+
+MAX_HISTORIAL_MENSAJES = 20
+
 
 def _extraer_info_url(url: str) -> dict:
     """Parsea la URL de Google Calendar y extrae los datos del evento."""
@@ -348,14 +420,25 @@ def _extraer_info_url(url: str) -> dict:
 class AgentService:
     def __init__(self):
         self._historiales: dict[str, ChatMessageHistory] = {}
-        self._proveedor = os.getenv("LLM_PROVIDER", "groq")
-        self._modelo    = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b") if self._proveedor == "groq" else os.getenv("OLLAMA_MODEL", "llama3.2")
+        self._proveedor = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+        self._modelo = (
+            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+            if self._proveedor == "groq"
+            else os.getenv("OLLAMA_MODEL", "llama3.2").strip()
+        )
 
-        self._executor_calendario = self._crear_executor(PROMPT_CALENDARIO, TOOLS_CALENDARIO)
-        self._executor_consejero  = self._crear_executor(PROMPT_CONSEJERO,  TOOLS_CONSEJERO)
-        print(f"✅ AgentService (multi-agente) listo — {self._proveedor} / {self._modelo}")
+        # Inicialización diferida (lazy) para evitar fallos en arranque/cold-start
+        # cuando las variables de entorno aún no están listas o en endpoints /health.
+        self._executor_calendario: AgentExecutor | None = None
+        self._executor_consejero: AgentExecutor | None = None
+        self._executor_general: AgentExecutor | None = None
 
-    def _crear_executor(self, system_prompt: str, tools: list) -> AgentExecutor:
+    def _crear_executor(
+        self,
+        system_prompt: str,
+        tools: list,
+        return_intermediate_steps: bool = True,
+    ) -> AgentExecutor:
         llm = crear_llm()
         prompt = ChatPromptTemplate.from_messages([
             ("system",      system_prompt),
@@ -365,15 +448,64 @@ class AgentService:
         ])
         agente = create_tool_calling_agent(llm, tools, prompt)
         return AgentExecutor(
-            agent=agente, tools=tools,
-            verbose=False, max_iterations=5, handle_parsing_errors=True,
-            return_intermediate_steps=True,
+            agent=agente,
+            tools=tools,
+            verbose=False,
+            max_iterations=5,
+            handle_parsing_errors=True,
+            return_intermediate_steps=return_intermediate_steps,
         )
+
+    def _get_executor_calendario(self) -> AgentExecutor:
+        if self._executor_calendario is None:
+            self._executor_calendario = self._crear_executor(
+                PROMPT_CALENDARIO, TOOLS_CALENDARIO, return_intermediate_steps=True
+            )
+        return self._executor_calendario
+
+    def _get_executor_consejero(self) -> AgentExecutor:
+        if self._executor_consejero is None:
+            self._executor_consejero = self._crear_executor(
+                PROMPT_CONSEJERO, TOOLS_CONSEJERO, return_intermediate_steps=True
+            )
+        return self._executor_consejero
+
+    def _get_executor_general(self) -> AgentExecutor:
+        if self._executor_general is None:
+            self._executor_general = self._crear_executor(
+                PROMPT_GENERAL, TOOLS_GENERAL, return_intermediate_steps=False
+            )
+        return self._executor_general
 
     def _obtener_historial(self, session_id: str) -> ChatMessageHistory:
         if session_id not in self._historiales:
             self._historiales[session_id] = ChatMessageHistory()
         return self._historiales[session_id]
+
+    def _construir_mensajes_historial(
+        self,
+        session_id: str,
+        historial_externo: list[dict] | None = None,
+    ) -> list:
+        if historial_externo:
+            mensajes = []
+            for item in historial_externo[-MAX_HISTORIAL_MENSAJES:]:
+                role = item.get("role")
+                content = (item.get("content") or "").strip()
+                if not content:
+                    continue
+                if role == "user":
+                    mensajes.append(HumanMessage(content=content))
+                elif role == "assistant":
+                    mensajes.append(AIMessage(content=content))
+            return mensajes
+        return self._obtener_historial(session_id).messages[-MAX_HISTORIAL_MENSAJES:]
+
+    def _guardar_en_historial(self, historial: ChatMessageHistory, mensaje: str, respuesta: str) -> None:
+        historial.add_user_message(mensaje)
+        historial.add_ai_message(respuesta)
+        if len(historial.messages) > MAX_HISTORIAL_MENSAJES * 2:
+            historial.messages = historial.messages[-(MAX_HISTORIAL_MENSAJES * 2):]
 
     def _es_solicitud_evento(self, mensaje: str) -> bool:
         palabras_clave = [
@@ -383,12 +515,18 @@ class AgentService:
         ]
         return any(p in mensaje.lower() for p in palabras_clave)
 
-    def chat(self, mensaje: str, session_id: str = "default") -> dict:
+    def chat(
+        self,
+        mensaje: str,
+        session_id: str = "default",
+        historial_externo: list[dict] | None = None,
+    ) -> dict:
         """Devuelve {"respuesta": str, "calendar_url": str | None}"""
         historial = self._obtener_historial(session_id)
         if self._es_solicitud_evento(mensaje):
             return self._pipeline_evento(mensaje, historial)
-        texto = self._chat_general(mensaje, historial)
+        mensajes_previos = self._construir_mensajes_historial(session_id, historial_externo)
+        texto = self._chat_general(mensaje, historial, mensajes_previos)
         return {"respuesta": texto, "calendar_url": None}
 
     def _pipeline_evento(self, mensaje: str, historial: ChatMessageHistory) -> dict:
@@ -399,7 +537,7 @@ class AgentService:
             f"Crea un evento de Google Calendar con esta información: {mensaje}\n"
             f"Llama a crear_evento_google y devuelve solo la URL."
         )
-        resultado_cal = self._executor_calendario.invoke({
+        resultado_cal = self._get_executor_calendario().invoke({
             "input":     instruccion_calendario,
             "historial": [],
         })
@@ -419,9 +557,8 @@ class AgentService:
             url_evento = match.group(0).strip().rstrip(".,;)]") if match else None
 
         if not url_evento:
-            # No se generó URL: el agente pedió más datos
-            historial.add_user_message(mensaje)
-            historial.add_ai_message(output_calendario)
+            # No se generó URL: el agente pidió más datos
+            self._guardar_en_historial(historial, mensaje, output_calendario)
             return {"respuesta": output_calendario, "calendar_url": None}
 
         # Paso 2 — Extraer metadatos para el consejero
@@ -440,7 +577,7 @@ class AgentService:
             f"No incluyas links, URLs ni placeholders. El botón del calendario se agrega solo."
         )
 
-        resultado_consejero = self._executor_consejero.invoke({
+        resultado_consejero = self._get_executor_consejero().invoke({
             "input":     contexto_consejero,
             "historial": [],
         })
@@ -452,39 +589,34 @@ class AgentService:
                 "Haz clic en el botón de abajo para agregarlo a tu Google Calendar."
             )
 
-        historial.add_user_message(mensaje)
-        historial.add_ai_message(texto_consejero)
+        self._guardar_en_historial(historial, mensaje, texto_consejero)
 
         # Paso 4 — Python devuelve texto y URL por separado; el frontend los combina
         return {"respuesta": texto_consejero, "calendar_url": url_evento}
 
-    def _chat_general(self, mensaje: str, historial: ChatMessageHistory) -> str:
-        tools_general = [fecha_hora_actual, consultar_clima, consultar_noticias, calculadora]
-        prompt_general = f"""Eres {NOMBRE_AGENTE}, un {ROL_AGENTE}.
-Responde siempre en español. Sé directo, amigable y útil.
-Si el usuario pregunta por el clima de una ciudad, llama siempre a `consultar_clima` pasando exactamente el nombre de esa ciudad en el parámetro `ciudad`."""
-
-        llm = crear_llm()
-        prompt = ChatPromptTemplate.from_messages([
-            ("system",      prompt_general),
-            MessagesPlaceholder("historial"),
-            ("human",       "{input}"),
-            ("placeholder", "{agent_scratchpad}"),
-        ])
-        agente   = create_tool_calling_agent(llm, tools_general, prompt)
-        executor = AgentExecutor(
-            agent=agente, tools=tools_general,
-            verbose=False, max_iterations=5, handle_parsing_errors=True,
-        )
-        resultado = executor.invoke({"input": mensaje, "historial": historial.messages})
+    def _chat_general(
+        self,
+        mensaje: str,
+        historial: ChatMessageHistory,
+        mensajes_previos: list,
+    ) -> str:
+        resultado = self._get_executor_general().invoke({
+            "input": mensaje,
+            "historial": mensajes_previos,
+        })
         respuesta = resultado["output"]
-        historial.add_user_message(mensaje)
-        historial.add_ai_message(respuesta)
+        self._guardar_en_historial(historial, mensaje, respuesta)
         return respuesta
 
-    def ejecutar_tarea(self, tarea: str, contexto: str = None, session_id: str = "default") -> dict:
+    def ejecutar_tarea(
+        self,
+        tarea: str,
+        contexto: str | None = None,
+        session_id: str = "default",
+        historial_externo: list[dict] | None = None,
+    ) -> dict:
         entrada = f"Contexto: {contexto}\n\nTarea: {tarea}" if contexto else tarea
-        return self.chat(entrada, session_id)
+        return self.chat(entrada, session_id=session_id, historial_externo=historial_externo)
 
     def limpiar_sesion(self, session_id: str) -> bool:
         if session_id in self._historiales:
@@ -505,8 +637,16 @@ Si el usuario pregunta por el clima de una ciudad, llama siempre a `consultar_cl
         return self._modelo
 
     @property
+    def llm_configurado(self) -> bool:
+        if self._proveedor == "groq":
+            key = os.getenv("GROQ_API_KEY", "").strip()
+            return bool(key) and "TU_CLAVE" not in key
+        return True
+
+    @property
     def herramientas(self) -> list[str]:
-        return [*[t.name for t in TOOLS_CALENDARIO], *[t.name for t in TOOLS_CONSEJERO]]
+        todas = [*TOOLS_CALENDARIO, *TOOLS_CONSEJERO, *TOOLS_GENERAL]
+        return list(dict.fromkeys(t.name for t in todas))
 
 
 agente_service = AgentService()
