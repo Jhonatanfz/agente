@@ -204,6 +204,7 @@
 
         .message-assistant {
             margin-right: auto;
+            max-width: 94%;
             background: #f8fafc;
             color: #0f172a;
             border: 1px solid rgba(15, 23, 42, 0.08);
@@ -211,7 +212,84 @@
         }
 
         .message-assistant .msg-content {
-            white-space: pre-wrap;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+
+        .message-assistant .md-p {
+            margin: 0;
+            line-height: 1.62;
+        }
+
+        .message-assistant .md-h {
+            margin: 0.25rem 0 0;
+            color: #1e3a8a;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+
+        .message-assistant h3.md-h { font-size: 1rem; }
+        .message-assistant h4.md-h { font-size: 0.93rem; }
+
+        .message-assistant .md-hr {
+            border: none;
+            border-top: 1px solid #e2e8f0;
+            margin: 0.25rem 0;
+        }
+
+        .message-assistant .md-list {
+            margin: 0;
+            padding-left: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .message-assistant .md-list li {
+            line-height: 1.55;
+        }
+
+        .md-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 0.75rem;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            margin: 0.15rem 0;
+        }
+
+        .md-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.83rem;
+            line-height: 1.48;
+            min-width: 420px;
+        }
+
+        .md-table thead th {
+            background: #1e3a8a;
+            color: #ffffff;
+            text-align: left;
+            font-weight: 700;
+            padding: 0.55rem 0.7rem;
+            border-bottom: 1px solid #1e3a8a;
+            white-space: nowrap;
+        }
+
+        .md-table tbody td {
+            padding: 0.55rem 0.7rem;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+            color: #1e293b;
+        }
+
+        .md-table tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .md-table tbody tr:last-child td {
+            border-bottom: none;
         }
 
         .message-assistant strong { font-weight: 700; color: #0f172a; }
@@ -577,8 +655,17 @@
             }
         }
 
-        function renderMarkdownSafe(text) {
+        function formatInlineSafe(text) {
             let html = escapeHtml(text);
+
+            // Permitir únicamente saltos <br> explícitos que a veces inserta el modelo en celdas
+            html = html.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+
+            // Enlaces Markdown [texto](https://...)
+            html = html.replace(
+                /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+                (_, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+            );
 
             // Código inline `...`
             html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
@@ -589,14 +676,125 @@
             // Cursivas *...*
             html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
-            // Enlaces http/https
-            const urlRegex = /https?:\/\/(?:www\.)?[\w\-@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[\w\-@:%_\+.~#?&//=]*)/g;
-            html = html.replace(urlRegex, url => {
-                const label = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-                return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+            // Enlaces sueltos http/https (evitando reemplazar href="https://..." ya creados)
+            const urlRegex = /(^|[\s(>])(https?:\/\/(?:www\.)?[\w\-@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[\w\-@:%_\+.~#?&//=]*))/g;
+            html = html.replace(urlRegex, (match, prefix, url) => {
+                const cleanUrl = url.replace(/[.,;)]+$/, '');
+                const trailing = url.slice(cleanUrl.length);
+                const label = cleanUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+                return `${prefix}<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer">${label}</a>${trailing}`;
             });
 
             return html;
+        }
+
+        function splitTableRow(line) {
+            let trimmed = line.trim();
+            if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+            if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+            return trimmed.split('|').map(cell => cell.trim());
+        }
+
+        function isTableSeparator(line) {
+            return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
+        }
+
+        function renderMarkdownSafe(text) {
+            const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+            const out = [];
+            let i = 0;
+
+            while (i < lines.length) {
+                const line = lines[i];
+                const trimmed = line.trim();
+
+                if (!trimmed) {
+                    i++;
+                    continue;
+                }
+
+                // Tabla Markdown
+                if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+                    const headers = splitTableRow(line);
+                    i += 2;
+                    const rows = [];
+                    while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+                        rows.push(splitTableRow(lines[i]));
+                        i++;
+                    }
+                    const ths = headers.map(h => `<th>${formatInlineSafe(h)}</th>`).join('');
+                    const trs = rows.map(row => {
+                        const tds = headers.map((_, idx) => `<td>${formatInlineSafe(row[idx] || '')}</td>`).join('');
+                        return `<tr>${tds}</tr>`;
+                    }).join('');
+                    out.push(
+                        `<div class="md-table-wrap"><table class="md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`
+                    );
+                    continue;
+                }
+
+                // Separador horizontal ---
+                if (/^([-*_]){3,}$/.test(trimmed)) {
+                    out.push('<hr class="md-hr">');
+                    i++;
+                    continue;
+                }
+
+                // Títulos #, ##, ###
+                const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+                if (hMatch) {
+                    const tag = hMatch[1].length <= 2 ? 'h3' : 'h4';
+                    out.push(`<${tag} class="md-h">${formatInlineSafe(hMatch[2])}</${tag}>`);
+                    i++;
+                    continue;
+                }
+
+                // Lista con viñetas (- , * , • )
+                if (/^[-*•]\s+/.test(trimmed)) {
+                    const items = [];
+                    while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+                        items.push(`<li>${formatInlineSafe(lines[i].trim().replace(/^[-*•]\s+/, ''))}</li>`);
+                        i++;
+                    }
+                    out.push(`<ul class="md-list">${items.join('')}</ul>`);
+                    continue;
+                }
+
+                // Lista numerada (1. , 2. )
+                if (/^\d+\.\s+/.test(trimmed)) {
+                    const items = [];
+                    while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                        items.push(`<li>${formatInlineSafe(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`);
+                        i++;
+                    }
+                    out.push(`<ol class="md-list">${items.join('')}</ol>`);
+                    continue;
+                }
+
+                // Párrafo normal (agrupa líneas seguidas que no inicien otro bloque)
+                const paraLines = [];
+                while (i < lines.length) {
+                    const cur = lines[i];
+                    const curTrim = cur.trim();
+                    if (
+                        !curTrim ||
+                        /^([-*_]){3,}$/.test(curTrim) ||
+                        /^(#{1,4})\s+/.test(curTrim) ||
+                        /^[-*•]\s+/.test(curTrim) ||
+                        /^\d+\.\s+/.test(curTrim) ||
+                        (cur.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
+                    ) {
+                        break;
+                    }
+                    paraLines.push(formatInlineSafe(cur));
+                    i++;
+                }
+                if (paraLines.length > 0) {
+                    out.push(`<p class="md-p">${paraLines.join('<br>')}</p>`);
+                }
+            }
+
+            return out.join('');
         }
 
         function calendarCardHtml(url) {
