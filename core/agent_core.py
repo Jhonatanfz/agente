@@ -1162,6 +1162,9 @@ class AgentService:
                 content = (item.get("content") or "").strip()
                 if not content:
                     continue
+                # Acotar mensajes antiguos muy largos (ej. itinerarios) para no saturar tokens
+                if len(content) > 2500:
+                    content = content[:2500] + "..."
                 if role == "user":
                     mensajes.append(HumanMessage(content=content))
                 elif role == "assistant":

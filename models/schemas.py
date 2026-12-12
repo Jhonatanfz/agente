@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"] = Field(..., description="Rol del mensaje en la conversación")
-    content: str = Field(..., min_length=1, max_length=4000, description="Contenido del mensaje")
+    content: str = Field(..., min_length=1, max_length=20000, description="Contenido del mensaje")
 
 
 class ChatRequest(BaseModel):
