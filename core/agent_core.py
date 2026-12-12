@@ -37,28 +37,94 @@ def fecha_hora_actual(zona: str = ZONA_HORARIA) -> str:
         return datetime.now().strftime("%A %d de %B de %Y, %H:%M")
 
 
-@tool
-def consultar_clima(ciudad: str = CIUDAD_DEFAULT) -> str:
-    """Clima actual de una ciudad. Temperatura, descripción y humedad."""
-    key = os.getenv("OPENWEATHER_API_KEY", "")
-    if not key or "TU_CLAVE" in key:
-        return "Clima no disponible (OPENWEATHER_API_KEY no configurada). No reintentes esta herramienta."
+_WMO_ES = {
+    0: "despejado",
+    1: "mayormente despejado",
+    2: "parcialmente nublado",
+    3: "nublado",
+    45: "niebla",
+    48: "niebla con escarcha",
+    51: "llovizna ligera",
+    53: "llovizna moderada",
+    55: "llovizna intensa",
+    61: "lluvia ligera",
+    63: "lluvia moderada",
+    65: "lluvia intensa",
+    71: "nieve ligera",
+    73: "nieve moderada",
+    75: "nieve intensa",
+    80: "chubascos ligeros",
+    81: "chubascos moderados",
+    82: "chubascos fuertes",
+    95: "tormenta eléctrica",
+    96: "tormenta con granizo ligero",
+    99: "tormenta con granizo fuerte",
+}
+
+
+def _consultar_clima_open_meteo(ciudad: str) -> str | None:
     try:
-        r = requests.get(
-            "https://api.openweathermap.org/data/2.5/weather",
-            params={"q": ciudad or CIUDAD_DEFAULT, "appid": key, "units": "metric", "lang": "es"},
+        geo = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": ciudad, "count": 1, "language": "es"},
             timeout=10,
         )
-        d = r.json()
-        if r.status_code != 200 or "main" not in d:
-            msg = d.get("message", f"HTTP {r.status_code}")
-            return f"Clima no disponible para '{ciudad}' ({msg}). No reintentes esta herramienta."
-        return (
-            f"🌤 {d['name']}: {d['main']['temp']:.1f}°C, "
-            f"{d['weather'][0]['description']}, humedad {d['main']['humidity']}%"
+        geo_data = geo.json()
+        results = geo_data.get("results") or []
+        if not results:
+            return None
+        lugar = results[0]
+        w = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lugar["latitude"],
+                "longitude": lugar["longitude"],
+                "current": "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m",
+            },
+            timeout=10,
         )
-    except Exception as e:
-        return f"Clima no disponible en este momento ({e}). No reintentes esta herramienta."
+        w_data = w.json()
+        actual = w_data.get("current")
+        if not actual:
+            return None
+        desc = _WMO_ES.get(actual.get("weather_code"), "condiciones variables")
+        nombre = lugar.get("name", ciudad)
+        pais = lugar.get("country", "")
+        etiqueta = f"{nombre}, {pais}" if pais else nombre
+        return (
+            f"🌤 {etiqueta}: {actual['temperature_2m']:.1f}°C, "
+            f"{desc}, humedad {actual['relative_humidity_2m']}%, "
+            f"viento {actual['wind_speed_10m']} km/h"
+        )
+    except Exception:
+        return None
+
+
+@tool
+def consultar_clima(ciudad: str = CIUDAD_DEFAULT) -> str:
+    """Clima actual de una ciudad específica. Pasa siempre en `ciudad` el nombre de la ciudad que preguntó el usuario (ej. 'Medellín', 'Bogotá', 'Madrid')."""
+    ciudad_objetivo = (ciudad or CIUDAD_DEFAULT).strip()
+    key = os.getenv("OPENWEATHER_API_KEY", "").strip()
+    if key and "TU_CLAVE" not in key:
+        try:
+            r = requests.get(
+                "https://api.openweathermap.org/data/2.5/weather",
+                params={"q": ciudad_objetivo, "appid": key, "units": "metric", "lang": "es"},
+                timeout=10,
+            )
+            d = r.json()
+            if r.status_code == 200 and "main" in d:
+                return (
+                    f"🌤 {d['name']}: {d['main']['temp']:.1f}°C, "
+                    f"{d['weather'][0]['description']}, humedad {d['main']['humidity']}%"
+                )
+        except Exception:
+            pass
+
+    fallback = _consultar_clima_open_meteo(ciudad_objetivo)
+    if fallback:
+        return fallback
+    return f"No se encontró información del clima para '{ciudad_objetivo}'. No reintentes esta herramienta."
 
 
 @tool
@@ -384,7 +450,8 @@ class AgentService:
     def _chat_general(self, mensaje: str, historial: ChatMessageHistory) -> str:
         tools_general = [fecha_hora_actual, consultar_clima, consultar_noticias, calculadora]
         prompt_general = f"""Eres {NOMBRE_AGENTE}, un {ROL_AGENTE}.
-Responde siempre en español. Sé directo, amigable y útil."""
+Responde siempre en español. Sé directo, amigable y útil.
+Si el usuario pregunta por el clima de una ciudad, llama siempre a `consultar_clima` pasando exactamente el nombre de esa ciudad en el parámetro `ciudad`."""
 
         llm = crear_llm()
         prompt = ChatPromptTemplate.from_messages([
