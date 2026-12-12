@@ -679,6 +679,187 @@ def buscar_vuelos(
     )
 
 
+_WIKIMEDIA_HEADERS = {
+    "User-Agent": "CopilotoAgendaViajes/1.2 (Educational AI Agent Project; https://github.com/Jhonatanfz/agente)"
+}
+
+
+def _extraer_secciones_wikivoyage(texto: str) -> list[str]:
+    objetivos = ("ver", "que ver", "hacer", "que hacer", "actividades", "atractivos", "que visitar")
+    bloques = re.split(r"\n(==+\s*[^=\n]+\s*==+)\n", "\n" + texto)
+    capturando = False
+    nivel_captura = 2
+    fragmentos: list[str] = []
+
+    i = 1
+    while i < len(bloques):
+        encabezado = bloques[i].strip()
+        cuerpo = bloques[i + 1].strip() if i + 1 < len(bloques) else ""
+        i += 2
+
+        nivel = len(encabezado) - len(encabezado.lstrip("="))
+        titulo_limpio = _normalizar_texto(encabezado.strip("= "))
+
+        if any(titulo_limpio == obj or titulo_limpio.startswith(obj + " ") for obj in objetivos):
+            capturando = True
+            nivel_captura = nivel
+            if cuerpo:
+                fragmentos.append(f"**{encabezado.strip('= ')}**\n{cuerpo}")
+            continue
+
+        if capturando:
+            if nivel <= nivel_captura:
+                capturando = False
+            elif cuerpo:
+                fragmentos.append(f"**{encabezado.strip('= ')}**: {cuerpo}")
+
+    return fragmentos
+
+
+def _consultar_wikivoyage(ciudad: str) -> str | None:
+    try:
+        search = requests.get(
+            "https://es.wikivoyage.org/w/api.php",
+            params={
+                "action": "query",
+                "list": "search",
+                "srsearch": ciudad,
+                "srlimit": 1,
+                "format": "json",
+            },
+            headers=_WIKIMEDIA_HEADERS,
+            timeout=10,
+        )
+        resultados = (search.json().get("query", {}).get("search") or [])
+        if not resultados:
+            return None
+        titulo = resultados[0].get("title")
+        if not titulo:
+            return None
+
+        page_resp = requests.get(
+            "https://es.wikivoyage.org/w/api.php",
+            params={
+                "action": "query",
+                "titles": titulo,
+                "prop": "extracts|info",
+                "inprop": "url",
+                "explaintext": 1,
+                "redirects": 1,
+                "format": "json",
+            },
+            headers=_WIKIMEDIA_HEADERS,
+            timeout=10,
+        )
+        pages = page_resp.json().get("query", {}).get("pages", {})
+        pagina = next(iter(pages.values()), {})
+        extracto = (pagina.get("extract") or "").strip()
+        url = pagina.get("fullurl") or f"https://es.wikivoyage.org/wiki/{quote(titulo.replace(' ', '_'))}"
+        if not extracto:
+            return None
+
+        secciones = _extraer_secciones_wikivoyage(extracto)
+        contenido = "\n\n".join(secciones).strip() if secciones else extracto[:1000]
+        if len(contenido) > 1400:
+            contenido = contenido[:1400].rsplit(" ", 1)[0] + "..."
+
+        return (
+            f"🗺️ Guía de actividades y sitios recomendados en **{titulo}** (Wikivoyage):\n\n"
+            f"{contenido}\n\n"
+            f"🔗 Guía completa: {url}"
+        )
+    except Exception:
+        return None
+
+
+def _consultar_wikipedia_geosearch(ciudad: str) -> str | None:
+    try:
+        geo = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": ciudad, "count": 1, "language": "es"},
+            timeout=10,
+        )
+        results = geo.json().get("results") or []
+        if not results:
+            return None
+        lugar = results[0]
+        lat, lon = lugar["latitude"], lugar["longitude"]
+        nombre = lugar.get("name", ciudad)
+        pais = lugar.get("country", "")
+        etiqueta = f"{nombre}, {pais}" if pais else nombre
+
+        wp = requests.get(
+            "https://es.wikipedia.org/w/api.php",
+            params={
+                "action": "query",
+                "generator": "geosearch",
+                "ggscoord": f"{lat}|{lon}",
+                "ggsradius": 10000,
+                "ggslimit": 15,
+                "prop": "description|info",
+                "inprop": "url",
+                "format": "json",
+            },
+            headers=_WIKIMEDIA_HEADERS,
+            timeout=10,
+        )
+        pages = list(wp.json().get("query", {}).get("pages", {}).values())
+        if not pages:
+            return None
+
+        pistas_turismo = (
+            "museo", "parque", "plaza", "playa", "catedral", "castillo", "teatro",
+            "jardin", "mirador", "monumento", "iglesia", "basilica", "mercado",
+            "centro historico", "palacio", "puente", "laguna", "reserva", "zona arqueologica",
+        )
+
+        def puntaje(p: dict) -> int:
+            txt = _normalizar_texto(f"{p.get('title', '')} {p.get('description', '')}")
+            score = 2 if p.get("description") else 0
+            if any(k in txt for k in pistas_turismo):
+                score += 5
+            return score
+
+        pages.sort(key=puntaje, reverse=True)
+        seleccion = pages[:7]
+        lineas = [f"🗺️ Lugares de interés cercanos a **{etiqueta}** (Wikipedia):"]
+        for p in seleccion:
+            t = p.get("title", "Lugar")
+            desc = p.get("description", "")
+            url = p.get("fullurl", "")
+            detalle = f" — {desc}" if desc else ""
+            enlace = f" ({url})" if url else ""
+            lineas.append(f"• **{t}**{detalle}{enlace}")
+        return "\n".join(lineas)
+    except Exception:
+        return None
+
+
+@tool
+def consultar_actividades_destino(ciudad: str, interes: str = "") -> str:
+    """
+    Consulta lugares turísticos, planes y actividades interesantes para hacer en una ciudad o destino de viaje.
+    Usa fuentes públicas gratuitas (Wikivoyage en español y Wikipedia Geosearch, sin API key).
+
+    Parámetros
+    ----------
+    ciudad  : Ciudad o destino a explorar (ej. 'Medellín', 'Cancún', 'Cartagena', 'Madrid').
+    interes : Enfoque opcional del usuario (ej. 'gastronomía', 'naturaleza', 'cultura', 'familia').
+    """
+    destino = (ciudad or CIUDAD_DEFAULT).strip()
+    resultado = _consultar_wikivoyage(destino) or _consultar_wikipedia_geosearch(destino)
+    if resultado:
+        if interes.strip():
+            return f"Enfoque solicitado: {interes.strip()}.\n\n{resultado}"
+        return resultado
+
+    url_busqueda = f"https://es.wikivoyage.org/wiki/Special:Search?search={quote(destino)}"
+    return (
+        f"No encontré una guía detallada para '{destino}' en este momento, pero puedes explorar opciones aquí: "
+        f"{url_busqueda}"
+    )
+
+
 @tool
 def calculadora(expresion: str) -> str:
     """Evalúa expresiones matemáticas de forma segura para presupuestos, cuentas compartidas o cálculos rápidos."""
@@ -837,6 +1018,7 @@ TOOLS_GENERAL = [
     calcular_fechas,
     convertir_moneda,
     buscar_vuelos,
+    consultar_actividades_destino,
     calculadora,
 ]
 
@@ -849,6 +1031,7 @@ Responde siempre en español con un tono claro, amigable y práctico.
 - Si pregunta cuántos días faltan para una fecha o qué fecha será en N días, usa `calcular_fechas` (y `fecha_hora_actual` si necesitas saber la fecha de hoy primero).
 - Si pregunta por conversiones de dinero o presupuestos en otra divisa, usa `convertir_moneda`.
 - Si pide buscar vuelos, pasajes, tiquetes o precios de avión, usa `buscar_vuelos` (si el usuario dice fechas relativas como 'el próximo viernes', consulta primero `fecha_hora_actual` para pasar `YYYY-MM-DD`) e incluye siempre el enlace de Google Flights que devuelva la herramienta.
+- Si pregunta qué actividades, planes, sitios turísticos o cosas interesantes hay para hacer o ver en un destino, usa `consultar_actividades_destino` pasando la ciudad (y el interés si lo mencionó).
 - Si necesita cálculos matemáticos o dividir gastos, usa `calculadora`.
 - Usa el historial de conversación cuando el usuario haga referencia a una reunión, viaje o dato mencionado antes.
 """
@@ -1016,6 +1199,8 @@ class AgentService:
             "calcula", "divide", "porcentaje",
             "vuelos", "busca vuelo", "buscar vuelo", "pasajes", "tiquetes", "boletos",
             "precio de vuelo", "precios de vuelo", "cuanto cuesta volar", "cotizar vuelo",
+            "que hacer", "actividades", "que ver", "que visitar", "sitios turisticos",
+            "lugares turisticos", "planes en", "atractivos",
         ]
         if any(c in norm for c in consultas_no_evento):
             return False

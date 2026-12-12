@@ -24,6 +24,7 @@ API REST con arquitectura multi-agente construida con FastAPI, LangChain y Groq.
 ### Capacidades principales:
 - **Pipeline Multi-Agente** (Calendario + Consejero con clima en tiempo real)
 - **Búsqueda de vuelos** (precios reales vía SerpApi opcional o enlace directo a Google Flights)
+- **Actividades y sitios turísticos** por destino (Wikivoyage + Wikipedia Geosearch, sin API key)
 - **Conversión de zonas horarias** para reuniones internacionales
 - **Cálculo exacto de fechas y plazos**
 - **Conversión de divisas en tiempo real** y calculadora segura para presupuestos

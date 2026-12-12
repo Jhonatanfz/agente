@@ -17,7 +17,7 @@ flowchart LR
     URL --> A2[Agente 2: Consejero]
     A2 -->|consultar_clima| RES[Respuesta + Tarjeta Calendar + Trazabilidad]
     R -->|No: Chat General| AG[Copiloto General]
-    AG -->|Clima, Vuelos, Zonas Horarias, Fechas, Monedas, Calculadora| RES
+    AG -->|Clima, Vuelos, Actividades, Zonas Horarias, Fechas, Monedas, Calculadora| RES
     RES --> U
 ```
 
@@ -30,7 +30,7 @@ flowchart LR
 
 ---
 
-## Herramientas disponibles (8)
+## Herramientas disponibles (9)
 
 | Herramienta | Tipo | Descripción |
 |---|---|---|
@@ -38,6 +38,7 @@ flowchart LR
 | `fecha_hora_actual` | Local | Devuelve fecha y hora actual en español según zona horaria configurada. |
 | `consultar_clima` | API pública | Clima en tiempo real (OpenWeather opcional o Open-Meteo gratis sin clave). |
 | `buscar_vuelos` | Híbrida | Precios reales vía SerpApi (opcional, plan gratis sin tarjeta) o enlace directo prellenado a Google Flights. |
+| `consultar_actividades_destino` | API pública | Planes y sitios turísticos en cualquier ciudad (Wikivoyage en español + Wikipedia Geosearch, sin clave). |
 | `convertir_zona_horaria` | Local | Convierte horarios entre ciudades/países (Colombia, España, México, EE. UU., etc.). |
 | `calcular_fechas` | Local | Calcula días faltantes para un evento, suma/resta días o diferencia entre fechas. |
 | `convertir_moneda` | API pública | Conversión en tiempo real entre divisas (COP, USD, EUR, MXN, etc., sin clave). |
