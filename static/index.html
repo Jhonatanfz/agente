@@ -31,7 +31,7 @@
             gap: 0.7rem;
         }
 
-        /* ── Hero ── */
+        /* HERO */
         .hero {
             width: min(100%, 860px);
             display: flex;
@@ -102,7 +102,7 @@
             font-size: 0.84rem;
         }
 
-        /* ── Card ── */
+        /* CARD DEL CHAT */
         .chat-card {
             width: min(100%, 860px);
             background: #fff;
@@ -125,7 +125,7 @@
             gap: 0.8rem;
         }
 
-        /* ── Messages ── */
+        /* MENSAJES */
         .messages {
             flex: 1 1 auto;
             min-height: 0;
@@ -312,7 +312,7 @@
 
         .message-assistant a:hover { text-decoration: underline; }
 
-        /* ── Trace chips ── */
+        /* CHIPS DE TRAZA */
         .trace-bar {
             margin-top: 0.65rem;
             padding-top: 0.5rem;
@@ -352,7 +352,7 @@
             color: #64748b;
         }
 
-        /* ── Typing indicator ── */
+        /* INDICADOR DE ESCRITURA */
         .typing-bubble {
             display: inline-flex;
             align-items: center;
@@ -384,7 +384,7 @@
             40% { opacity: 1; transform: scale(1.15); }
         }
 
-        /* ── Calendar card ── */
+        /* TARJETA DE CALENDARIO */
         .cal-card {
             margin-top: 0.7rem;
             border: 1px solid #e2e8f0;
@@ -447,7 +447,7 @@
 
         .cal-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
 
-        /* ── Input area ── */
+        /* INPUT Y PIE */
         .footer { display: flex; flex-direction: column; gap: 0.45rem; }
 
         .input-group { display: flex; gap: 0.6rem; }
@@ -658,25 +658,25 @@
         function formatInlineSafe(text) {
             let html = escapeHtml(text);
 
-            // Permitir únicamente saltos <br> explícitos que a veces inserta el modelo en celdas
+            // Dejo pasar solo <br> porque a veces el modelo lo mete dentro de tablas
             html = html.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
 
-            // Enlaces Markdown [texto](https://...)
+            // Links en formato markdown [texto](url)
             html = html.replace(
                 /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
                 (_, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
             );
 
-            // Código inline `...`
+            // Código inline
             html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
 
-            // Negritas **...**
+            // Negrita
             html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
 
-            // Cursivas *...*
+            // Cursiva
             html = html.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
-            // Enlaces sueltos http/https (evitando reemplazar href="https://..." ya creados)
+            // Links sueltos que no hayan quedado ya dentro de un href
             const urlRegex = /(^|[\s(>])(https?:\/\/(?:www\.)?[\w\-@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[\w\-@:%_\+.~#?&//=]*))/g;
             html = html.replace(urlRegex, (match, prefix, url) => {
                 const cleanUrl = url.replace(/[.,;)]+$/, '');
@@ -713,7 +713,7 @@
                     continue;
                 }
 
-                // Tabla Markdown
+                // Tablas
                 if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
                     const headers = splitTableRow(line);
                     i += 2;
@@ -733,14 +733,14 @@
                     continue;
                 }
 
-                // Separador horizontal ---
+                // Línea separadora
                 if (/^([-*_]){3,}$/.test(trimmed)) {
                     out.push('<hr class="md-hr">');
                     i++;
                     continue;
                 }
 
-                // Títulos #, ##, ###
+                // Títulos
                 const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
                 if (hMatch) {
                     const tag = hMatch[1].length <= 2 ? 'h3' : 'h4';
@@ -749,7 +749,7 @@
                     continue;
                 }
 
-                // Lista con viñetas (- , * , • )
+                // Lista con viñetas
                 if (/^[-*•]\s+/.test(trimmed)) {
                     const items = [];
                     while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
@@ -760,7 +760,7 @@
                     continue;
                 }
 
-                // Lista numerada (1. , 2. )
+                // Lista numerada
                 if (/^\d+\.\s+/.test(trimmed)) {
                     const items = [];
                     while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
@@ -771,7 +771,7 @@
                     continue;
                 }
 
-                // Párrafo normal (agrupa líneas seguidas que no inicien otro bloque)
+                // Todo lo demás lo junto en un párrafo hasta que arranque otro bloque
                 const paraLines = [];
                 while (i < lines.length) {
                     const cur = lines[i];
@@ -975,6 +975,7 @@
         async function sendMessage() {
             const message = messageInput.value.trim();
             if (!message || sendButton.disabled) return;
+            // Mando el historial desde el navegador porque en Vercel la RAM se pierde entre invocaciones
             const historyPayload = conversationHistory
                 .slice(-MAX_HISTORY)
                 .map(({ role, content }) => ({

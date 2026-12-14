@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+# Centralizo aquí la creación del modelo para pasar de Groq a Ollama tocando solo el .env
 def crear_llm(temperature=None, max_tokens=None):
     proveedor = os.getenv("LLM_PROVIDER", "groq").strip().lower()
     temperature = temperature if temperature is not None else float(os.getenv("TEMPERATURE", "0.7"))

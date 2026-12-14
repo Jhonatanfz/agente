@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
 
+# Meto la raíz al path para poder importar s5_llm_factory desde core/
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from s5_llm_factory import crear_llm
 
@@ -49,7 +50,7 @@ def _formatear_fecha_es(dt: datetime, incluir_hora: bool = True) -> str:
     return base
 
 
-# Alias frecuentes para facilitar la conversión de zonas horarias en lenguaje natural
+# Atajos de ciudades y países comunes a zona IANA para no tener que escribir "America/Bogota" a mano
 _ZONAS_ALIAS = {
     "colombia": "America/Bogota",
     "bogota": "America/Bogota",
@@ -88,7 +89,7 @@ _ZONAS_ALIAS = {
     "gmt": "UTC",
 }
 
-# Offsets estándar de respaldo por si el entorno no tiene instalada la base tzdata
+# Respaldo manual por si corro esto en un entorno donde falte tzdata
 _ZONAS_OFFSET_FALLBACK = {
     "America/Bogota": -5,
     "America/Lima": -5,
@@ -131,9 +132,7 @@ def _ahora_en_zona(zona: str = ZONA_HORARIA) -> tuple[datetime, str]:
         return datetime.now(), zona
 
 
-# ═══════════════════════════════════════════════════════════════════════
 # HERRAMIENTAS
-# ═══════════════════════════════════════════════════════════════════════
 
 @tool
 def fecha_hora_actual(zona: str = ZONA_HORARIA) -> str:
@@ -167,6 +166,7 @@ _WMO_ES = {
 }
 
 
+# Si no tengo key de OpenWeather o falla, tiro de Open-Meteo que es gratis y sin API key
 def _consultar_clima_open_meteo(ciudad: str) -> str | None:
     try:
         geo = requests.get(
@@ -442,6 +442,7 @@ def convertir_moneda(monto: float, moneda_origen: str, moneda_destino: str) -> s
         return f"Error al consultar tasas de cambio: {e}"
 
 
+# Armo la calculadora con AST en vez de eval() para evitar que ejecute código raro
 _AST_BIN_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -554,6 +555,7 @@ _AEROPUERTOS_IATA = {
 }
 
 
+# Saco el código IATA de 3 letras si lo tengo mapeado; si no, devuelvo lo que llegó para al menos armar el link
 def _resolver_iata(ciudad_o_codigo: str) -> str:
     limpio = ciudad_o_codigo.strip()
     if re.fullmatch(r"[A-Za-z]{3}", limpio):
@@ -679,6 +681,7 @@ def buscar_vuelos(
     )
 
 
+# Wikipedia y Wikivoyage bloquean peticiones sin User-Agent propio, por eso mando este
 _WIKIMEDIA_HEADERS = {
     "User-Agent": "CopilotoAgendaViajes/1.2 (Educational AI Agent Project; https://github.com/Jhonatanfz/agente)"
 }
@@ -871,9 +874,7 @@ def calculadora(expresion: str) -> str:
         return f"Error en cálculo: {e}"
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# AGENTE 1 — CALENDARIO
-# ═══════════════════════════════════════════════════════════════════════
+# AGENTE 1 - CALENDARIO
 
 PROMPT_CALENDARIO = f"""Eres una función que crea eventos de Google Calendar. No eres un chatbot.
 
@@ -986,9 +987,7 @@ def crear_evento_google(
 TOOLS_CALENDARIO = [crear_evento_google, fecha_hora_actual]
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# AGENTE 2 — CONSEJERO
-# ═══════════════════════════════════════════════════════════════════════
+# AGENTE 2 - CONSEJERO
 
 PROMPT_CONSEJERO = f"""Eres un copiloto amigable y conversacional especializado en agenda, reuniones y viajes.
 Responde siempre en español con un tono cálido y natural.
@@ -1040,7 +1039,7 @@ MAX_HISTORIAL_MENSAJES = 20
 
 
 def _extraer_info_url(url: str) -> dict:
-    """Parsea la URL de Google Calendar y extrae los datos del evento."""
+    # Saco título, fecha y lugar de la URL que armó el agente 1 para pasárselos limpios al consejero
     try:
         parsed = urlparse(url)
         params = parse_qs(parsed.query)
@@ -1081,9 +1080,7 @@ def _extraer_herramientas(intermediate_steps: list | None) -> list[str]:
     return nombres
 
 
-# ═══════════════════════════════════════════════════════════════════════
 # PIPELINE MULTI-AGENTE
-# ═══════════════════════════════════════════════════════════════════════
 
 class AgentService:
     def __init__(self):
@@ -1095,8 +1092,8 @@ class AgentService:
             else os.getenv("OLLAMA_MODEL", "llama3.2").strip()
         )
 
-        # Inicialización diferida (lazy) para evitar fallos en arranque/cold-start
-        # cuando las variables de entorno aún no están listas o en endpoints /health.
+        # Los dejo en None y los creo solo cuando llegan mensajes; así /health no falla
+        # si todavía no he configurado la API key y el arranque en frío no se frena
         self._executor_calendario: AgentExecutor | None = None
         self._executor_consejero: AgentExecutor | None = None
         self._executor_general: AgentExecutor | None = None
@@ -1162,7 +1159,7 @@ class AgentService:
                 content = (item.get("content") or "").strip()
                 if not content:
                     continue
-                # Acotar mensajes antiguos muy largos (ej. itinerarios) para no saturar tokens
+                # Corto mensajes viejos muy largos (ej. itinerarios) para no quemar tokens de más
                 if len(content) > 2500:
                     content = content[:2500] + "..."
                 if role == "user":
@@ -1181,7 +1178,7 @@ class AgentService:
     def _es_solicitud_evento(self, mensaje: str) -> bool:
         norm = _normalizar_texto(mensaje)
 
-        # Verbos explícitos de creación de evento (máxima prioridad)
+        # Primero reviso si me pidieron explícitamente agendar algo
         verbos_explicitos = [
             "agendar", "agenda ", "agendame", "crear evento", "crea un evento",
             "crea evento", "anade un evento", "anadir evento", "anademe",
@@ -1192,8 +1189,8 @@ class AgentService:
         if any(v in norm for v in verbos_explicitos):
             return True
 
-        # Preguntas de consulta pura (zona horaria, cuenta regresiva, clima, moneda, cálculo)
-        # NO deben disparar creación de evento aunque mencionen "reunión" o "viaje".
+        # Si es solo una consulta (clima, vuelos, horas, divisas, etc.) corto acá
+        # para que no dispare un evento solo porque mencionaron "reunión" o "viaje"
         consultas_no_evento = [
             "que hora", "a que hora equivale", "diferencia horaria", "zona horaria",
             "cuantos dias", "cuanto falta", "faltan para", "que fecha sera",
@@ -1208,7 +1205,7 @@ class AgentService:
         if any(c in norm for c in consultas_no_evento):
             return False
 
-        # Lenguaje natural: menciona tiempo/fecha + una actividad o compromiso
+        # Si no usó verbo de agendar pero mezcló fecha/hora con una actividad, asumo que quiere agendarlo
         tiene_referencia_tiempo = bool(re.search(
             r"\b(manana|hoy|pasado manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|"
             r"a las \d{1,2}|\d{1,2}\s*(am|pm)|\d{1,2}:\d{2})\b",
@@ -1230,7 +1227,7 @@ class AgentService:
         session_id: str = "default",
         historial_externo: list[dict] | None = None,
     ) -> dict:
-        """Devuelve respuesta, calendar_url y metadatos de trazabilidad."""
+        # Aquí decido si lo mando al flujo de eventos o al chat normal, y mido cuánto se demora
         inicio = time.perf_counter()
         historial = self._obtener_historial(session_id)
 
@@ -1255,6 +1252,7 @@ class AgentService:
         output_calendario = resultado_cal["output"].strip()
         herramientas = _extraer_herramientas(resultado_cal.get("intermediate_steps"))
 
+        # Busco la URL primero directo en la salida de la tool porque a veces el LLM la recorta o le cambia caracteres
         url_evento = None
         for _action, obs in reversed(resultado_cal.get("intermediate_steps", [])):
             if isinstance(obs, str):
@@ -1300,6 +1298,7 @@ class AgentService:
                 herramientas.append(h)
 
         texto_consejero = resultado_consejero["output"]
+        # Por si el consejero se queda sin iteraciones y me bota el error interno de LangChain, armo una respuesta simple
         if not texto_consejero or "Agent stopped due to max iterations" in texto_consejero:
             lugar = f" en {info['ubicacion']}" if info["ubicacion"] else ""
             texto_consejero = (

@@ -14,6 +14,7 @@ router = APIRouter()
 )
 async def chat(request: ChatRequest):
     try:
+        # Si el front manda historial (clave en Vercel porque no mantiene RAM), lo paso como dicts
         historial_externo = (
             [m.model_dump() for m in request.historial]
             if request.historial
@@ -24,7 +25,7 @@ async def chat(request: ChatRequest):
             session_id=request.session_id,
             historial_externo=historial_externo,
         )
-        # agente_service.chat devuelve un dict {"respuesta": str, "calendar_url": str|None}
+        # chat() devuelve un dict con respuesta, calendar_url (si hubo evento) y la traza de agentes/tools
         return ChatResponse(
             respuesta=resultado["respuesta"],
             calendar_url=resultado.get("calendar_url"),
