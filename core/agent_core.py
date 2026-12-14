@@ -24,9 +24,9 @@ from s5_llm_factory import crear_llm
 
 load_dotenv()
 
-NOMBRE_AGENTE  = os.getenv("AGENT_NAME",     "Asistente")
-ROL_AGENTE     = os.getenv("AGENT_ROLE",     "copiloto inteligente de agenda, reuniones y viajes")
-ZONA_HORARIA   = os.getenv("TIMEZONE",       "America/Bogota")
+NOMBRE_AGENTE = os.getenv("AGENT_NAME", "Bitácora")
+ROL_AGENTE = os.getenv("AGENT_ROLE", "asistente de agenda, reuniones y viajes")
+ZONA_HORARIA = os.getenv("TIMEZONE", "America/Bogota")
 CIUDAD_DEFAULT = os.getenv("CIUDAD_DEFAULT", "Bogota")
 
 _DIAS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -197,7 +197,7 @@ def _consultar_clima_open_meteo(ciudad: str) -> str | None:
         pais = lugar.get("country", "")
         etiqueta = f"{nombre}, {pais}" if pais else nombre
         return (
-            f"🌤 {etiqueta}: {actual['temperature_2m']:.1f}°C, "
+            f"Clima en {etiqueta}: {actual['temperature_2m']:.1f}°C, "
             f"{desc}, humedad {actual['relative_humidity_2m']}%, "
             f"viento {actual['wind_speed_10m']} km/h"
         )
@@ -220,7 +220,7 @@ def consultar_clima(ciudad: str = CIUDAD_DEFAULT) -> str:
             d = r.json()
             if r.status_code == 200 and "main" in d:
                 return (
-                    f"🌤 {d['name']}: {d['main']['temp']:.1f}°C, "
+                    f"Clima en {d['name']}: {d['main']['temp']:.1f}°C, "
                     f"{d['weather'][0]['description']}, humedad {d['main']['humidity']}%"
                 )
         except Exception:
@@ -271,14 +271,10 @@ def convertir_zona_horaria(
     zona_origen: str = ZONA_HORARIA,
     zona_destino: str = "Europe/Madrid",
 ) -> str:
-    """
-    Convierte una hora entre dos ciudades o zonas horarias para coordinar reuniones internacionales.
-
-    Parámetros
-    ----------
-    hora         : Hora a convertir (ej. '15:00', '3 pm', o '2026-12-15 15:00').
-    zona_origen  : Ciudad o zona IANA de origen (ej. 'Bogotá', 'Colombia', 'America/Bogota').
-    zona_destino : Ciudad o zona IANA de destino (ej. 'Madrid', 'CDMX', 'Nueva York', 'Europe/Madrid').
+    """Convierte una hora entre dos ciudades o zonas horarias para coordinar reuniones.
+    hora: hora a convertir (ej. '15:00', '3 pm' o '2026-12-15 15:00').
+    zona_origen: ciudad o zona IANA de origen (ej. 'Bogotá', 'Colombia', 'America/Bogota').
+    zona_destino: ciudad o zona IANA de destino (ej. 'Madrid', 'CDMX', 'Nueva York').
     """
     try:
         tz_orig, label_orig = _resolver_tz(zona_origen)
@@ -293,7 +289,7 @@ def convertir_zona_horaria(
             cambio_dia = " (del día anterior)"
 
         return (
-            f"🕒 {dt_orig.strftime('%H:%M')} en {label_orig} equivale a "
+            f"{dt_orig.strftime('%H:%M')} en {label_orig} equivale a "
             f"{dt_dest.strftime('%H:%M')} en {label_dest}{cambio_dia} "
             f"({_formatear_fecha_es(dt_dest, incluir_hora=False)})."
         )
@@ -308,17 +304,11 @@ def calcular_fechas(
     dias: int = 0,
     fecha_base: str = "",
 ) -> str:
-    """
-    Realiza cálculos exactos con fechas para plazos, entregas y viajes.
-
-    Parámetros
-    ----------
-    operacion      : 'dias_hasta' (cuántos días faltan para fecha_objetivo),
-                     'sumar_dias' (sumar/restar `dias` a fecha_base o a hoy),
-                     'diferencia' (días entre fecha_base y fecha_objetivo).
-    fecha_objetivo : Fecha en formato YYYY-MM-DD (ej. '2026-12-24').
-    dias           : Número entero de días a sumar o restar (solo para 'sumar_dias').
-    fecha_base     : Fecha inicial opcional en formato YYYY-MM-DD (si se omite usa la fecha de hoy).
+    """Hace cálculos exactos con fechas (plazos, entregas y viajes).
+    operacion: 'dias_hasta', 'sumar_dias' o 'diferencia'.
+    fecha_objetivo: fecha en formato YYYY-MM-DD (ej. '2026-12-24').
+    dias: días a sumar o restar (solo para 'sumar_dias').
+    fecha_base: fecha inicial opcional YYYY-MM-DD (si se omite usa hoy).
     """
     try:
         ahora, _ = _ahora_en_zona(ZONA_HORARIA)
@@ -340,17 +330,17 @@ def calcular_fechas(
             if diff > 0:
                 semanas, resto = divmod(diff, 7)
                 extra = f" ({semanas} semana(s) y {resto} día(s))" if semanas > 0 else ""
-                return f"📆 Faltan {diff} día(s){extra} para el {fecha_txt}."
+                return f"Faltan {diff} día(s){extra} para el {fecha_txt}."
             if diff == 0:
-                return f"📆 ¡Es hoy! ({fecha_txt})."
-            return f"📆 El {fecha_txt} ya pasó hace {abs(diff)} día(s)."
+                return f"Es hoy ({fecha_txt})."
+            return f"El {fecha_txt} ya pasó hace {abs(diff)} día(s)."
 
         if op in ("sumar_dias", "sumar", "restar_dias"):
             nueva = base + timedelta(days=int(dias))
             dt_nueva = datetime(nueva.year, nueva.month, nueva.day)
             sentido = "después" if dias >= 0 else "antes"
             return (
-                f"📆 {abs(int(dias))} día(s) {sentido} de {base.isoformat()} será el "
+                f"{abs(int(dias))} día(s) {sentido} de {base.isoformat()} será el "
                 f"{_formatear_fecha_es(dt_nueva, incluir_hora=False)} ({nueva.isoformat()})."
             )
 
@@ -359,7 +349,7 @@ def calcular_fechas(
                 return "Debes indicar `fecha_objetivo` en formato YYYY-MM-DD."
             objetivo = parse_date(fecha_objetivo)
             diff = abs((objetivo - base).days)
-            return f"📆 Entre {base.isoformat()} y {objetivo.isoformat()} hay {diff} día(s) de diferencia."
+            return f"Entre {base.isoformat()} y {objetivo.isoformat()} hay {diff} día(s) de diferencia."
 
         return "Operación no válida. Usa 'dias_hasta', 'sumar_dias' o 'diferencia'."
     except Exception as e:
@@ -406,22 +396,17 @@ def _normalizar_moneda(codigo: str) -> str:
 
 @tool
 def convertir_moneda(monto: float, moneda_origen: str, moneda_destino: str) -> str:
-    """
-    Convierte un monto entre monedas usando tasas de cambio en tiempo real (gratis, sin API key).
-    Ideal para presupuestos de viajes y gastos internacionales.
-
-    Parámetros
-    ----------
-    monto          : Cantidad numérica a convertir (ej. 250).
-    moneda_origen  : Código ISO o nombre (ej. 'USD', 'EUR', 'COP', 'dólares').
-    moneda_destino : Código ISO o nombre destino (ej. 'COP', 'USD', 'EUR', 'pesos colombianos').
+    """Convierte un monto entre monedas usando tasas de cambio en tiempo real.
+    monto: cantidad numérica a convertir (ej. 250).
+    moneda_origen: código ISO o nombre (ej. 'USD', 'EUR', 'COP', 'dólares').
+    moneda_destino: código ISO o nombre destino (ej. 'COP', 'USD', 'EUR', 'pesos colombianos').
     """
     origen = _normalizar_moneda(moneda_origen)
     destino = _normalizar_moneda(moneda_destino)
     if monto < 0:
         return "El monto debe ser un número positivo."
     if origen == destino:
-        return f"💱 {monto:,.2f} {origen} = {monto:,.2f} {destino} (misma moneda)."
+        return f"{monto:,.2f} {origen} = {monto:,.2f} {destino} (misma moneda)."
     try:
         r = requests.get(f"https://open.er-api.com/v6/latest/{quote(origen)}", timeout=10)
         data = r.json()
@@ -434,7 +419,7 @@ def convertir_moneda(monto: float, moneda_origen: str, moneda_destino: str) -> s
         convertido = monto * tasa
         actualizacion = data.get("time_last_update_utc", "")[:16]
         return (
-            f"💱 {monto:,.2f} {origen} = {convertido:,.2f} {destino} "
+            f"{monto:,.2f} {origen} = {convertido:,.2f} {destino} "
             f"(tasa: 1 {origen} = {tasa:,.4f} {destino}"
             f"{f', actualizado {actualizacion} UTC' if actualizacion else ''})."
         )
@@ -600,18 +585,13 @@ def buscar_vuelos(
     fecha_vuelta: str = "",
     moneda: str = "COP",
 ) -> str:
-    """
-    Busca vuelos y precios entre dos ciudades/aeropuertos.
-    Si SERPAPI_KEY está configurada devuelve vuelos y precios reales de Google Flights;
-    si no, genera un enlace directo prellenado a Google Flights para ver precios al instante.
-
-    Parámetros
-    ----------
-    origen       : Ciudad o código IATA de salida (ej. 'Medellín', 'Bogotá', 'MDE').
-    destino      : Ciudad o código IATA de llegada (ej. 'Madrid', 'Cancún', 'MIA').
-    fecha_ida    : Fecha de ida en formato YYYY-MM-DD (ej. '2026-12-20').
-    fecha_vuelta : Fecha de regreso opcional en formato YYYY-MM-DD (si se omite busca solo ida).
-    moneda       : Moneda para precios (ej. 'COP', 'USD', 'EUR'). Por defecto 'COP'.
+    """Busca vuelos y precios entre dos ciudades o aeropuertos.
+    Si SERPAPI_KEY está configurada devuelve precios reales de Google Flights; si no, genera un enlace directo prellenado.
+    origen: ciudad o código IATA de salida (ej. 'Medellín', 'Bogotá', 'MDE').
+    destino: ciudad o código IATA de llegada (ej. 'Madrid', 'Cancún', 'MIA').
+    fecha_ida: fecha de ida YYYY-MM-DD (ej. '2026-12-20').
+    fecha_vuelta: fecha de regreso opcional YYYY-MM-DD (si se omite busca solo ida).
+    moneda: moneda para precios (ej. 'COP', 'USD', 'EUR'). Por defecto 'COP'.
     """
     try:
         datetime.strptime(fecha_ida.strip(), "%Y-%m-%d")
@@ -650,7 +630,7 @@ def buscar_vuelos(
             vuelos = (data.get("best_flights") or data.get("other_flights") or [])[:3]
             if vuelos:
                 lineas = [
-                    f"✈️ Vuelos encontrados **{iata_orig} → {iata_dest}** "
+                    f"Vuelos encontrados **{iata_orig} -> {iata_dest}** "
                     f"(ida: {ida}{f', vuelta: {vuelta}' if vuelta else ', solo ida'}):"
                 ]
                 for idx, v in enumerate(vuelos, 1):
@@ -663,27 +643,27 @@ def buscar_vuelos(
                     dur = _formatear_duracion_min(v.get("total_duration"))
                     precio = v.get("price")
                     precio_txt = f"{precio:,.0f} {curr}" if isinstance(precio, (int, float)) else "Consultar precio"
-                    horario = f"{salida} → {llegada}" if salida and llegada else ""
+                    horario = f"{salida} -> {llegada}" if salida and llegada else ""
                     lineas.append(
                         f"{idx}. **{aerolinea}** — {precio_txt} ({escala_txt}, {dur}"
                         f"{f', {horario}' if horario else ''})"
                     )
-                lineas.append(f"\n🔗 Ver y reservar en Google Flights: {url_flights}")
+                lineas.append(f"\nVer y reservar en Google Flights: {url_flights}")
                 return "\n".join(lineas)
         except Exception:
             pass
 
     tipo_txt = f"ida {ida} y vuelta {vuelta}" if vuelta else f"solo ida el {ida}"
     return (
-        f"✈️ Búsqueda preparada para **{iata_orig} → {iata_dest}** ({tipo_txt}, precios en {curr}).\n"
-        f"Abre este enlace directo en Google Flights para ver aerolíneas y precios actualizados en tiempo real:\n"
+        f"Búsqueda preparada para **{iata_orig} -> {iata_dest}** ({tipo_txt}, precios en {curr}).\n"
+        f"Abre este enlace directo en Google Flights para ver aerolíneas y precios en tiempo real:\n"
         f"{url_flights}"
     )
 
 
 # Wikipedia y Wikivoyage bloquean peticiones sin User-Agent propio, por eso mando este
 _WIKIMEDIA_HEADERS = {
-    "User-Agent": "CopilotoAgendaViajes/1.2 (Educational AI Agent Project; https://github.com/Jhonatanfz/agente)"
+    "User-Agent": "BitacoraApp/1.0 (Proyecto Electiva II - Jhonatan y Hector; https://github.com/Jhonatanfz/agente)"
 }
 
 
@@ -767,9 +747,9 @@ def _consultar_wikivoyage(ciudad: str) -> str | None:
             contenido = contenido[:1400].rsplit(" ", 1)[0] + "..."
 
         return (
-            f"🗺️ Guía de actividades y sitios recomendados en **{titulo}** (Wikivoyage):\n\n"
+            f"Guía de actividades y sitios recomendados en **{titulo}** (Wikivoyage):\n\n"
             f"{contenido}\n\n"
-            f"🔗 Guía completa: {url}"
+            f"Guía completa: {url}"
         )
     except Exception:
         return None
@@ -825,14 +805,14 @@ def _consultar_wikipedia_geosearch(ciudad: str) -> str | None:
 
         pages.sort(key=puntaje, reverse=True)
         seleccion = pages[:7]
-        lineas = [f"🗺️ Lugares de interés cercanos a **{etiqueta}** (Wikipedia):"]
+        lineas = [f"Lugares de interés cercanos a **{etiqueta}** (Wikipedia):"]
         for p in seleccion:
             t = p.get("title", "Lugar")
             desc = p.get("description", "")
             url = p.get("fullurl", "")
             detalle = f" — {desc}" if desc else ""
             enlace = f" ({url})" if url else ""
-            lineas.append(f"• **{t}**{detalle}{enlace}")
+            lineas.append(f"- **{t}**{detalle}{enlace}")
         return "\n".join(lineas)
     except Exception:
         return None
@@ -840,14 +820,9 @@ def _consultar_wikipedia_geosearch(ciudad: str) -> str | None:
 
 @tool
 def consultar_actividades_destino(ciudad: str, interes: str = "") -> str:
-    """
-    Consulta lugares turísticos, planes y actividades interesantes para hacer en una ciudad o destino de viaje.
-    Usa fuentes públicas gratuitas (Wikivoyage en español y Wikipedia Geosearch, sin API key).
-
-    Parámetros
-    ----------
-    ciudad  : Ciudad o destino a explorar (ej. 'Medellín', 'Cancún', 'Cartagena', 'Madrid').
-    interes : Enfoque opcional del usuario (ej. 'gastronomía', 'naturaleza', 'cultura', 'familia').
+    """Consulta lugares turísticos, planes y actividades en una ciudad o destino.
+    ciudad: ciudad o destino a explorar (ej. 'Medellín', 'Cancún', 'Cartagena', 'Madrid').
+    interes: enfoque opcional (ej. 'gastronomía', 'naturaleza', 'cultura', 'familia').
     """
     destino = (ciudad or CIUDAD_DEFAULT).strip()
     resultado = _consultar_wikivoyage(destino) or _consultar_wikipedia_geosearch(destino)
@@ -921,27 +896,23 @@ def crear_evento_google(
     invitados: str = "",
     zona_horaria: str = ZONA_HORARIA,
 ) -> str:
-    """
-    Genera una URL de Google Calendar con datos prellenados.
-
-    Parámetros
-    ----------
-    titulo       : Nombre del evento.
-    fecha_inicio : Inicio en formato YYYYMMDDTHHMMSS (ej. 20251230T090000).
-    fecha_fin    : Fin en formato YYYYMMDDTHHMMSS. Si se omite, se asume 1 hora después.
-    descripcion  : Descripción opcional.
-    ubicacion    : Lugar del evento (opcional).
-    recurrencia  : "unica" | "diaria" | "semanal" | "mensual" | "anual" | "laboral".
-    invitados    : Correos separados por coma (opcional).
-    zona_horaria : Zona horaria IANA (ej. "America/Bogota").
+    """Genera una URL de Google Calendar con los datos del evento prellenados.
+    titulo: nombre del evento.
+    fecha_inicio: inicio en formato YYYYMMDDTHHMMSS (ej. 20261230T090000).
+    fecha_fin: fin en formato YYYYMMDDTHHMMSS (si se omite, se asume 1 hora después).
+    descripcion: descripción opcional.
+    ubicacion: lugar del evento (opcional).
+    recurrencia: 'unica', 'diaria', 'semanal', 'mensual', 'anual' o 'laboral'.
+    invitados: correos separados por coma (opcional).
+    zona_horaria: zona horaria IANA (ej. 'America/Bogota').
     """
     RRULES = {
-        "diaria":  "RRULE:FREQ=DAILY",
+        "diaria": "RRULE:FREQ=DAILY",
         "semanal": "RRULE:FREQ=WEEKLY",
         "mensual": "RRULE:FREQ=MONTHLY",
-        "anual":   "RRULE:FREQ=YEARLY",
+        "anual": "RRULE:FREQ=YEARLY",
         "laboral": "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-        "unica":   None,
+        "unica": None,
     }
 
     fmt = "%Y%m%dT%H%M%S"
@@ -949,8 +920,8 @@ def crear_evento_google(
         inicio_dt = datetime.strptime(fecha_inicio, fmt)
     except ValueError:
         return (
-            f"❌ Formato de fecha inválido: '{fecha_inicio}'. "
-            "Usa YYYYMMDDTHHMMSS, por ejemplo 20251230T140000."
+            f"Formato de fecha inválido: '{fecha_inicio}'. "
+            "Usa YYYYMMDDTHHMMSS, por ejemplo 20261230T140000."
         )
 
     if not fecha_fin:
@@ -962,12 +933,12 @@ def crear_evento_google(
             fecha_fin = (inicio_dt + timedelta(hours=1)).strftime(fmt)
 
     params = {
-        "action":   "TEMPLATE",
-        "text":     titulo,
-        "dates":    f"{fecha_inicio}/{fecha_fin}",
-        "details":  descripcion,
+        "action": "TEMPLATE",
+        "text": titulo,
+        "dates": f"{fecha_inicio}/{fecha_fin}",
+        "details": descripcion,
         "location": ubicacion,
-        "ctz":      zona_horaria,
+        "ctz": zona_horaria,
     }
 
     url = "https://calendar.google.com/calendar/render?" + "&".join(
@@ -989,8 +960,8 @@ TOOLS_CALENDARIO = [crear_evento_google, fecha_hora_actual]
 
 # AGENTE 2 - CONSEJERO
 
-PROMPT_CONSEJERO = f"""Eres un copiloto amigable y conversacional especializado en agenda, reuniones y viajes.
-Responde siempre en español con un tono cálido y natural.
+PROMPT_CONSEJERO = f"""Eres {NOMBRE_AGENTE}, un asistente práctico y cercano especializado en agenda, reuniones y viajes.
+Responde siempre en español con un tono claro y natural, sin abusar de emojis.
 
 ## Tu misión
 Recibirás el título, fecha y ubicación de un evento de Google Calendar ya creado.
@@ -1022,7 +993,7 @@ TOOLS_GENERAL = [
 ]
 
 PROMPT_GENERAL = f"""Eres {NOMBRE_AGENTE}, un {ROL_AGENTE}.
-Responde siempre en español con un tono claro, amigable y práctico.
+Responde siempre en español con un tono claro, directo y práctico, sin abusar de emojis.
 
 ## Uso de herramientas
 - Si el usuario pregunta por el clima de una ciudad, usa `consultar_clima` pasando el nombre exacto de la ciudad.
@@ -1047,8 +1018,8 @@ def _extraer_info_url(url: str) -> dict:
         def get(key):
             return unquote(params.get(key, [""])[0])
 
-        titulo    = get("text")
-        dates     = get("dates")
+        titulo = get("text")
+        dates = get("dates")
         ubicacion = get("location")
         fecha_inicio_raw = dates.split("/")[0] if "/" in dates else dates
 
@@ -1060,10 +1031,10 @@ def _extraer_info_url(url: str) -> dict:
             pass
 
         return {
-            "titulo":    titulo or "Evento sin título",
-            "fecha":     fecha_legible,
+            "titulo": titulo or "Evento sin título",
+            "fecha": fecha_legible,
             "ubicacion": ubicacion or "",
-            "url":       url,
+            "url": url,
         }
     except Exception:
         return {"titulo": "Evento", "fecha": "", "ubicacion": "", "url": url}
@@ -1106,9 +1077,9 @@ class AgentService:
     ) -> AgentExecutor:
         llm = crear_llm()
         prompt = ChatPromptTemplate.from_messages([
-            ("system",      system_prompt),
+            ("system", system_prompt),
             MessagesPlaceholder("historial"),
-            ("human",       "{input}"),
+            ("human", "{input}"),
             ("placeholder", "{agent_scratchpad}"),
         ])
         agente = create_tool_calling_agent(llm, tools, prompt)
@@ -1246,7 +1217,7 @@ class AgentService:
             f"Llama a crear_evento_google y devuelve solo la URL."
         )
         resultado_cal = self._get_executor_calendario().invoke({
-            "input":     instruccion_calendario,
+            "input": instruccion_calendario,
             "historial": [],
         })
         output_calendario = resultado_cal["output"].strip()
@@ -1275,14 +1246,14 @@ class AgentService:
                 "herramientas_usadas": herramientas,
             }
 
-        info   = _extraer_info_url(url_evento)
+        info = _extraer_info_url(url_evento)
         ciudad = info["ubicacion"] or CIUDAD_DEFAULT
 
         contexto_consejero = (
             f"El usuario pidió: {mensaje}\n\n"
             f"Evento creado:\n"
-            f"  Título:    {info['titulo']}\n"
-            f"  Fecha:     {info['fecha']}\n"
+            f"  Título: {info['titulo']}\n"
+            f"  Fecha: {info['fecha']}\n"
             f"  Ubicación: {info['ubicacion'] or 'No especificada'}\n"
             f"  Ciudad para clima: {ciudad}\n\n"
             f"Consulta el clima de '{ciudad}' y redacta una respuesta amigable con consejos.\n"
@@ -1290,7 +1261,7 @@ class AgentService:
         )
 
         resultado_consejero = self._get_executor_consejero().invoke({
-            "input":     contexto_consejero,
+            "input": contexto_consejero,
             "historial": [],
         })
         for h in _extraer_herramientas(resultado_consejero.get("intermediate_steps")):
@@ -1333,7 +1304,7 @@ class AgentService:
             "respuesta": respuesta,
             "calendar_url": None,
             "flujo": "chat_general",
-            "agentes_usados": ["Copiloto General"],
+            "agentes_usados": ["Asistente General"],
             "herramientas_usadas": herramientas,
         }
 

@@ -36,9 +36,9 @@ class AgentRequest(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "tarea": "Analiza las ventajas de los implantes dentales vs prótesis removibles",
-                "contexto": "Paciente de 55 años con buena salud ósea",
-                "session_id": "caso_clinico_001",
+                "tarea": "Organiza un plan corto para una reunión el viernes a las 3 pm en Medellín",
+                "contexto": "Vengo de Bogotá y necesito tener en cuenta el clima",
+                "session_id": "reunion_medellin_01",
             }
         }
     )
@@ -88,15 +88,15 @@ class HealthResponse(BaseModel):
     status: str = Field(..., description="Estado del servicio")
     agente: str = Field(..., description="Nombre del agente")
     proveedor: str = Field(..., description="Proveedor LLM activo")
-    version: str = Field(default="1.0.0")
+    version: str = Field(default="1.1.0")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "status": "ok",
-                "agente": "MiAgente",
+                "agente": "Bitácora",
                 "proveedor": "groq",
-                "version": "1.0.0",
+                "version": "1.1.0",
             }
         }
     )

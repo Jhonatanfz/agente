@@ -1,94 +1,75 @@
-# Copiloto de Agenda, Reuniones y Viajes (Agente Multi-Agente con FastAPI + LangChain)
+# Bitácora — Asistente de Agenda, Reuniones y Viajes
 
-Aplicación web y API REST con arquitectura **multi-agente** construida con **FastAPI**, **LangChain** y **Groq**, lista para desplegar en **Vercel** (serverless).
+Proyecto desarrollado por **Jhonatan** y **Héctor** para el módulo **Electiva II**.
 
-Ayuda a planificar compromisos, reuniones internacionales y viajes: crea eventos prellenados de Google Calendar con recomendaciones según el clima real del destino, convierte zonas horarias, calcula plazos exactos, convierte divisas en tiempo real y realiza cálculos seguros de presupuesto.
+Es una aplicación web y API REST hecha con **FastAPI**, **LangChain** y **Groq** (con soporte opcional para Ollama en local). Permite agendar eventos en Google Calendar junto con recomendaciones según el clima del lugar, además de resolver consultas rápidas de vuelos, actividades turísticas, zonas horarias, fechas, divisas y cálculos de presupuesto.
 
----
+## Cómo funciona
 
-## Arquitectura Multi-Agente
+Cuando entra un mensaje por `POST /chat`, el servicio revisa si el usuario quiere crear un evento o hacer una consulta general:
 
-```mermaid
-flowchart LR
-    U[Usuario / Frontend Web] -->|POST /chat| API[FastAPI - routes/chat.py]
-    API --> R{¿Solicitud de evento?}
-    R -->|Sí: Pipeline Multi-Agente| A1[Agente 1: Calendario]
-    A1 -->|fecha_hora_actual + crear_evento_google| URL[URL Google Calendar]
-    URL --> A2[Agente 2: Consejero]
-    A2 -->|consultar_clima| RES[Respuesta + Tarjeta Calendar + Trazabilidad]
-    R -->|No: Chat General| AG[Copiloto General]
-    AG -->|Clima, Vuelos, Actividades, Zonas Horarias, Fechas, Monedas, Calculadora| RES
-    RES --> U
+1. **Flujo de eventos (dos agentes en cadena):**
+   - **Agente Calendario**: consulta la fecha actual y genera el enlace prellenado de Google Calendar.
+   - **Agente Consejero**: toma los datos del evento, consulta el clima de la ciudad y redacta la respuesta con sugerencias prácticas.
+2. **Flujo general (un agente con herramientas):**
+   - Responde preguntas de clima, vuelos, actividades en destino, zonas horarias, fechas, cambio de moneda y cálculos matemáticos manteniendo el historial de la conversación.
+
+## Herramientas incluidas
+
+- `crear_evento_google`: arma el enlace de Google Calendar con título, fecha, ubicación y recurrencia.
+- `fecha_hora_actual`: devuelve la fecha y hora actuales según la zona horaria configurada.
+- `consultar_clima`: trae el clima actual usando Open-Meteo (o OpenWeather si se configura `OPENWEATHER_API_KEY`).
+- `buscar_vuelos`: genera el enlace directo a Google Flights con ruta, fechas y moneda (si se configura `SERPAPI_KEY`, también muestra precios reales).
+- `consultar_actividades_destino`: busca planes y sitios turísticos usando Wikivoyage en español y Wikipedia.
+- `convertir_zona_horaria`: convierte horas entre ciudades o zonas IANA.
+- `calcular_fechas`: calcula días restantes, suma/resta días o diferencia entre fechas.
+- `convertir_moneda`: convierte divisas usando tasas actualizadas de `open.er-api.com`.
+- `calculadora`: evalúa expresiones matemáticas con `ast` (sin usar `eval()` directo).
+
+## Estructura del proyecto
+
+```text
+agente/
+├── main.py                # Aplicación FastAPI y rutas principales
+├── s5_llm_factory.py      # Creación del modelo (Groq u Ollama)
+├── api/index.py           # Punto de entrada para Vercel
+├── core/agent_core.py     # Herramientas, prompts y lógica de agentes
+├── models/schemas.py      # Modelos Pydantic de entrada y salida
+├── routes/                # Endpoints (/chat, /agent, /health)
+└── static/                # Interfaz web (index.html, styles.css, app.js)
 ```
 
-### Características clave
-* **Pipeline Multi-Agente** para eventos: un agente especializado genera el enlace exacto de Google Calendar y un segundo agente consulta el clima real del destino para redactar recomendaciones útiles.
-* **Trazabilidad en vivo**: cada respuesta incluye qué flujo se ejecutó (`multi_agente` o `chat_general`), qué agentes y herramientas se invocaron y el tiempo de respuesta en milisegundos.
-* **100% gratuito y sin API keys adicionales**: funciona completo en Vercel únicamente con `GROQ_API_KEY` (clima vía Open-Meteo y divisas vía ExchangeRate API abierta sin registro).
-* **Memoria compatible con Serverless**: el frontend envía el historial reciente acotado (`sessionStorage`) y mantiene un `session_id` único por navegador (`localStorage`).
-* **Inicialización diferida (*lazy*) y seguridad**: arranque resiliente en Vercel, calculadora segura basada en AST (sin `eval`) y sanitización contra XSS.
+## Endpoints
 
----
+- `GET /`: interfaz web del chat.
+- `POST /chat`: envía un mensaje y devuelve la respuesta, el enlace de calendario (si aplica) y qué agentes/herramientas se usaron.
+- `DELETE /chat/{session_id}`: limpia el historial de una sesión.
+- `POST /agent`: ejecuta una tarea puntual con contexto opcional.
+- `GET /health` y `GET /health/detail`: estado del servidor, proveedor y herramientas activas.
+- `GET /docs`: documentación interactiva de Swagger.
 
-## Herramientas disponibles (9)
+## Cómo correrlo en local
 
-| Herramienta | Tipo | Descripción |
-|---|---|---|
-| `crear_evento_google` | Local | Genera URL prellenada de Google Calendar con título, fechas, ubicación y recurrencia. |
-| `fecha_hora_actual` | Local | Devuelve fecha y hora actual en español según zona horaria configurada. |
-| `consultar_clima` | API pública | Clima en tiempo real (OpenWeather opcional o Open-Meteo gratis sin clave). |
-| `buscar_vuelos` | Híbrida | Precios reales vía SerpApi (opcional, plan gratis sin tarjeta) o enlace directo prellenado a Google Flights. |
-| `consultar_actividades_destino` | API pública | Planes y sitios turísticos en cualquier ciudad (Wikivoyage en español + Wikipedia Geosearch, sin clave). |
-| `convertir_zona_horaria` | Local | Convierte horarios entre ciudades/países (Colombia, España, México, EE. UU., etc.). |
-| `calcular_fechas` | Local | Calcula días faltantes para un evento, suma/resta días o diferencia entre fechas. |
-| `convertir_moneda` | API pública | Conversión en tiempo real entre divisas (COP, USD, EUR, MXN, etc., sin clave). |
-| `calculadora` | Local (AST) | Evaluador matemático seguro basado en `ast` para presupuestos y cuentas. |
-
----
-
-## Endpoints de la API
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/` | Interfaz web de chat con botones de prueba rápida y trazabilidad. |
-| `POST` | `/chat` | Envía un mensaje al agente (soporta `session_id` y `historial` opcional). |
-| `DELETE` | `/chat/{session_id}` | Limpia la memoria en servidor de una sesión. |
-| `POST` | `/agent` | Ejecuta una tarea puntual con contexto opcional. |
-| `GET` | `/health` | Estado básico del servicio. |
-| `GET` | `/health/detail` | Estado detallado: proveedor, modelo, `llm_configurado` y herramientas. |
-| `GET` | `/docs` | Documentación interactiva Swagger UI. |
-
----
-
-## Ejecución local
-
-1. Clona el repositorio e instala dependencias:
+1. Instalar dependencias:
    ```bash
    pip install -r requirements.txt
    ```
-2. Crea tu archivo `.env` a partir de `.env.example`:
-   ```bash
-   cp .env.example .env
-   ```
-   Configura tu `GROQ_API_KEY` en `.env`.
-3. Arranca el servidor:
+2. Copiar `.env.example` a `.env` y agregar tu `GROQ_API_KEY`.
+3. Iniciar el servidor:
    ```bash
    uvicorn main:app --reload --port 8000
    ```
-4. Abre `http://localhost:8000` (o `http://localhost:8000/docs` para Swagger).
-
----
+4. Abrir `http://localhost:8000` (o `http://localhost:8000/docs` para probar los endpoints).
 
 ## Despliegue en Vercel
 
-1. Sube este repositorio a GitHub (asegúrate de no subir `.env`).
-2. Importa el repositorio en [Vercel](https://vercel.com/).
-3. En **Project Settings → Environment Variables**, agrega al menos:
-   * `GROQ_API_KEY` *(obligatoria)*
-   * `LLM_PROVIDER=groq`
-   * `GROQ_MODEL=openai/gpt-oss-120b`
-   * `AGENT_NAME=Asistente` *(opcional)*
-   * `CIUDAD_DEFAULT=Medellin` *(opcional)*
-   * `TIMEZONE=America/Bogota` *(opcional)*
-   * `SERPAPI_KEY=...` *(opcional — plan gratis sin tarjeta para precios de vuelos dentro del chat; si se omite genera enlace directo a Google Flights)*
-4. Despliega y verifica `https://tu-proyecto.vercel.app/health/detail` (`"llm_configurado": true`).
+1. Subir el repositorio a GitHub (sin incluir `.env`).
+2. Importar el proyecto en Vercel y configurar en **Environment Variables**:
+   - `GROQ_API_KEY` (obligatoria)
+   - `LLM_PROVIDER=groq`
+   - `GROQ_MODEL=openai/gpt-oss-120b`
+   - `AGENT_NAME=Bitácora` *(opcional)*
+   - `CIUDAD_DEFAULT=Medellin` *(opcional)*
+   - `TIMEZONE=America/Bogota` *(opcional)*
+   - `SERPAPI_KEY` *(opcional, para mostrar precios reales de vuelos)*
+3. Verificar en `/health/detail` que `"llm_configurado": true`.

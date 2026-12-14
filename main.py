@@ -12,39 +12,19 @@ from routes.health import router as health_router
 
 load_dotenv()
 
-NOMBRE_AGENTE = os.getenv("AGENT_NAME", "Asistente")
+NOMBRE_AGENTE = os.getenv("AGENT_NAME", "Bitácora")
 
 app = FastAPI(
-    title=f"API — {NOMBRE_AGENTE}",
-    description=f"""
-## Copiloto de Agenda, Reuniones y Viajes: {NOMBRE_AGENTE}
-
-API REST con arquitectura multi-agente construida con FastAPI, LangChain y Groq.
-
-### Capacidades principales:
-- **Pipeline Multi-Agente** (Calendario + Consejero con clima en tiempo real)
-- **Búsqueda de vuelos** (precios reales vía SerpApi opcional o enlace directo a Google Flights)
-- **Actividades y sitios turísticos** por destino (Wikivoyage + Wikipedia Geosearch, sin API key)
-- **Conversión de zonas horarias** para reuniones internacionales
-- **Cálculo exacto de fechas y plazos**
-- **Conversión de divisas en tiempo real** y calculadora segura para presupuestos
-
-### Endpoints disponibles:
-- **POST /chat** — Conversar con el agente (memoria por sesión + trazabilidad)
-- **POST /agent** — Ejecutar tareas específicas con contexto
-- **GET /health** — Verificar estado del servicio
-- **GET /health/detail** — Estado detallado, LLM y herramientas activas
-
-### Documentación:
-- Swagger UI: `/docs`
-- ReDoc: `/redoc`
-    """,
+    title=f"API - {NOMBRE_AGENTE}",
+    description=(
+        f"Backend de {NOMBRE_AGENTE}, asistente de agenda, reuniones y viajes "
+        "desarrollado por Jhonatan y Héctor para el módulo Electiva II.\n\n"
+        "Incluye flujo multi-agente para crear eventos en Google Calendar con clima del destino, "
+        "además de herramientas para vuelos, actividades turísticas, zonas horarias, fechas, divisas y calculadora."
+    ),
     version="1.1.0",
     contact={
-        "name": "Seminario Agentes IA — Proyecto Final",
-    },
-    license_info={
-        "name": "MIT",
+        "name": "Jhonatan y Héctor — Electiva II",
     },
 )
 
