@@ -310,9 +310,9 @@ function renderWelcome() {
     box.innerHTML = `
         <div class="welcome-title">Hola, soy Bitácora</div>
         <div class="welcome-desc">
-            Te ayudo a agendar eventos en Google Calendar con clima del destino, buscar vuelos,
-            explorar planes en cualquier ciudad, convertir zonas horarias, calcular fechas y cambiar divisas.
-            Elige una consulta de ejemplo o escribe la tuya abajo:
+            Te ayudo a organizar tu día a día, tus viajes y vacaciones: agenda citas o recordatorios con el clima del lugar,
+            busca vuelos, descubre planes en cualquier ciudad, calcula fechas, convierte horarios y divisas o haz cuentas rápidas.
+            Elige un ejemplo o escríbeme lo que necesites:
         </div>
         <div class="quick-prompts"></div>
     `;
